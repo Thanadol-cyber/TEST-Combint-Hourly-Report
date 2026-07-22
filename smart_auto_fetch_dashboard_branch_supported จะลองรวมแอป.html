@@ -1,0 +1,2718 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Auto-Fetch Dashboard</title>
+    
+    <!-- ================= SHARED LIBRARIES ================= -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        themeBlack: '#121212',
+                        themeDarkGray: '#333333',
+                        themeOrange: '#FF8C00',
+                        themeYellow: '#FFC107',
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highcharts/11.4.0/highcharts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highcharts/11.4.0/highcharts-3d.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { background-color: #f3f4f6; margin: 0; padding: 0; }
+        #mendori-wrapper { font-family: 'Prompt', sans-serif; }
+        .tabs-container::-webkit-scrollbar { display: none; }
+        .tabs-container { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        #foodstory-wrapper { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9fafb; min-height: 100vh;}
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes zoomIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+        .fade-in { animation: fadeIn 0.4s ease-in-out forwards; }
+        .zoom-in { animation: zoomIn 0.3s ease-out forwards; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        #void-wrapper { font-family: 'Noto Sans Thai', sans-serif; background-color: #F8F9FA; min-height: 100vh; }
+        #void-wrapper ::-webkit-scrollbar { width: 8px; height: 8px; }
+        #void-wrapper ::-webkit-scrollbar-track { background: #f1f1f1; }
+        #void-wrapper ::-webkit-scrollbar-thumb { background: #FF8C00; border-radius: 4px; }
+        #void-wrapper ::-webkit-scrollbar-thumb:hover { background: #e07b00; }
+        .upload-area.dragover { background-color: #FFF3E0; border-color: #FF8C00; }
+
+        .custom-drop-zone { transition: all 0.3s ease; }
+        .custom-drop-zone.dragover { border-color: #000000; background-color: #ffedd5; }
+        #custom-dash-wrapper { font-family: 'Noto Sans Thai', sans-serif; background-color: #f9fafb; min-height: 100vh; padding-bottom: 2rem;}
+
+        @media print {
+            .global-tab-bar { display: none !important; }
+            body { background-color: #ffffff !important; }
+            .print\:hidden { display: none !important; }
+            .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; border: 1px solid #e5e7eb !important; }
+            canvas { max-width: 100% !important; height: auto !important; page-break-inside: avoid; }
+            .print-page-break { page-break-before: always; }
+            #app, #void-wrapper, #custom-dash-wrapper { padding: 0 !important; max-width: 100% !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= GLOBAL OVERLAYS & TOAST ================= -->
+    <div id="globalLoadingOverlay" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] hidden flex-col items-center justify-center transition-opacity">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl flex flex-col items-center">
+            <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-orange-500 mb-4"></div>
+            <h3 class="text-xl font-bold text-gray-800" id="loadingTitle">กำลังค้นหาข้อมูลอัตโนมัติ...</h3>
+            <p class="text-gray-500 text-sm mt-2" id="loadingSub">ระบบกำลังค่อยๆ ดึงข้อมูล เพื่อป้องกันเซิร์ฟเวอร์ทำงานหนัก</p>
+        </div>
+    </div>
+
+    <div id="toastNotification" class="fixed top-5 right-5 transform translate-x-full transition-transform duration-500 z-[1000] bg-white border-l-4 border-green-500 shadow-xl rounded-lg p-5 w-80 hidden">
+        <div class="flex items-start">
+            <i class="fas fa-check-circle text-green-500 text-2xl mt-0.5 mr-3"></i>
+            <div>
+                <h4 class="font-bold text-gray-800 text-base" id="toastHeader">ประมวลผลสำเร็จ!</h4>
+                <p id="toastMessage" class="text-sm text-gray-600 mt-1 leading-relaxed"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= GLOBAL TAB NAVIGATION ================= -->
+    <div class="bg-white shadow-md border-b sticky top-0 z-[100] global-tab-bar">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto hide-scrollbar flex justify-between items-center">
+            <div class="flex space-x-8 min-w-max">
+                <button id="btn-mendori" onclick="switchGlobalTab('mendori')" class="border-orange-500 text-orange-600 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors">
+                    <i class="fas fa-bowl-food"></i> Sales Report
+                </button>
+                <button id="btn-foodstory" onclick="switchGlobalTab('foodstory')" class="border-transparent text-gray-500 hover:text-blue-600 hover:border-blue-300 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors">
+                    <i class="fas fa-chart-pie"></i> Category Report
+                </button>
+                <button id="btn-void" onclick="switchGlobalTab('void')" class="border-transparent text-gray-500 hover:text-red-600 hover:border-red-300 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors">
+                    <i class="fas fa-ban"></i> Void Report
+                </button>
+                <button id="btn-custom-dash" onclick="switchGlobalTab('custom-dash')" class="border-transparent text-gray-500 hover:text-purple-600 hover:border-purple-300 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors">
+                    <i class="fas fa-images"></i> Custom Dashboard
+                </button>
+            </div>
+            
+            <!-- Global Branch Filter -->
+            <div class="ml-4 flex items-center bg-gray-50 px-3 py-2 rounded-lg border border-gray-200 shadow-sm min-w-max hidden" id="globalBranchFilterContainer">
+                <label for="globalBranchSelect" class="mr-2 text-sm font-bold text-gray-700"><i class="fas fa-store text-orange-500 mr-1"></i> สาขา:</label>
+                <select id="globalBranchSelect" onchange="changeGlobalBranch(this.value)" class="bg-white border border-gray-300 rounded-md px-2 py-1 text-sm font-semibold text-gray-800 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 cursor-pointer min-w-[150px]">
+                    <option value="รวมทุกสาขา">รวมทุกสาขา</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= APP 1: MENDORI RAMEN ================= -->
+    <div id="mendori-wrapper" class="block">
+        <div id="app" class="min-h-screen p-4 md:p-8 max-w-7xl mx-auto">
+            <header class="mb-6 flex flex-col md:flex-row md:items-start justify-between gap-6 border-b border-gray-200 pb-4">
+                <div class="flex items-center gap-4">
+                    <div class="relative w-20 h-20 rounded-full overflow-hidden shadow-md border-2 border-orange-400 bg-white shrink-0 flex items-center justify-center cursor-pointer group" onclick="document.getElementById('logoInput').click()" title="คลิกเพื่อเปลี่ยนโลโก้">
+                        <img id="dashboardLogo" src="Logo.jpg" alt="Logo" class="w-full h-full object-contain p-0.5 transition-opacity group-hover:opacity-50" onerror="this.src='https://placehold.co/100x100/orange/white?text=Logo'">
+                        <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                            <i class="fas fa-camera text-gray-800 text-xl"></i>
+                        </div>
+                        <input type="file" id="logoInput" accept="image/*" class="hidden print:hidden" onchange="updateLogo(event)">
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-3">
+                            <input type="text" value="" class="text-2xl font-bold text-gray-900 bg-transparent border-b-2 border-transparent hover:border-gray-300 focus:border-orange-500 focus:outline-none transition-colors w-full sm:w-[350px] md:w-[450px] p-0 m-0" title="คลิกเพื่อแก้ไขชื่อลูกค้า" placeholder="พิมพ์ชื่อลูกค้า/ร้านค้าที่นี่...">
+                            <button id="printBtn" onclick="window.print()" class="print:hidden hidden md:flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm px-3 py-1.5 rounded-lg border border-gray-300 transition-colors whitespace-nowrap shrink-0">
+                                <i class="fas fa-file-pdf text-red-500"></i> เซฟ PDF
+                            </button>
+                        </div>
+                        <p class="text-sm text-gray-500 mt-1">Sales & Payment Analytics</p>
+                    </div>
+                </div>
+                
+                <div id="dropZone" class="print:hidden relative group w-full md:w-auto min-w-[320px] flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 hover:border-orange-500 hover:bg-orange-50 transition-all cursor-pointer">
+                    <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" onchange="window.handleGlobalFiles(this.files)">
+                    <div class="flex items-center gap-3 text-center pointer-events-none">
+                        <div class="bg-white p-2 rounded-lg shadow-sm group-hover:scale-110 transition-transform">
+                            <i class="fas fa-file-excel text-green-600 text-2xl"></i>
+                        </div>
+                        <div class="text-left">
+                            <p class="text-sm font-semibold text-gray-700"><span class="text-orange-600">คลิกเพื่อเลือกไฟล์</span></p>
+                            <p class="text-xs text-gray-400 mt-0.5">ลากไฟล์ลงกล่องนี้อัปโหลดเองได้</p>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main>
+                <div id="emptyState" class="print:hidden flex flex-col items-center justify-center py-20 text-center bg-white rounded-2xl border-2 border-dashed border-gray-300 shadow-sm transition-all hover:border-orange-400 hover:bg-orange-50/50 relative">
+                    <i class="fas fa-magic text-6xl text-gray-200 mb-4 pointer-events-none"></i>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2 pointer-events-none">รอโหลดข้อมูลอัตโนมัติ หรือ ลากไฟล์มาวางที่นี่</h2>
+                    <p class="text-gray-500 max-w-md pointer-events-none mb-2">ระบบประมวลผลอัจฉริยะ จะแยกแยะไฟล์ส่งไปยัง Tab ต่างๆ ให้อัตโนมัติ</p>
+                    <p class="text-sm text-orange-600 font-medium pointer-events-none mb-6 bg-orange-50 px-3 py-1 rounded-full border border-orange-200">
+                        <i class="fas fa-server"></i> ทริค: นำไฟล์ใส่โฟลเดอร์ /data/ หรืออัปโหลดไว้หน้าแรก ระบบจะโหลดให้เอง!
+                    </p>
+                    
+                    <div class="flex flex-wrap gap-4 justify-center">
+                        <label class="bg-orange-500 hover:bg-orange-600 text-white px-6 py-2 rounded-lg font-medium cursor-pointer transition-colors shadow-sm flex items-center gap-2 relative z-20">
+                            <i class="fas fa-file-excel"></i> เลือกไฟล์ด้วยตัวเอง
+                            <input type="file" class="hidden" multiple accept=".csv, .xlsx, .xls" onchange="window.handleGlobalFiles(this.files)">
+                        </label>
+                        <label class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-medium cursor-pointer transition-colors shadow-sm flex items-center gap-2 relative z-20">
+                            <i class="fas fa-folder-open"></i> เลือกทั้งโฟลเดอร์
+                            <input type="file" class="hidden" webkitdirectory directory multiple onchange="window.handleGlobalFiles(this.files)">
+                        </label>
+                    </div>
+                </div>
+
+                <div id="tabsWrapper" class="hidden mb-6 relative print:hidden">
+                    <div class="absolute left-0 top-0 bottom-2 w-12 bg-gradient-to-r from-[#f3f4f6] to-transparent flex items-center justify-start z-10 pointer-events-none">
+                        <button onclick="scrollTabs('left')" class="pointer-events-auto bg-white shadow-md border border-gray-200 rounded-full w-8 h-8 flex items-center justify-center text-gray-600 hover:text-orange-500 hover:bg-orange-50 transition-transform">
+                            <i class="fas fa-chevron-left text-sm"></i>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 overflow-x-auto tabs-container pb-2 px-10 scroll-smooth" id="tabsContainer"></div>
+                    <div class="absolute right-0 top-0 bottom-2 w-12 bg-gradient-to-l from-[#f3f4f6] to-transparent flex items-center justify-end z-10 pointer-events-none">
+                        <button onclick="scrollTabs('right')" class="pointer-events-auto bg-white shadow-md border border-gray-200 rounded-full w-8 h-8 flex items-center justify-center text-gray-600 hover:text-orange-500 hover:bg-orange-50 transition-transform">
+                            <i class="fas fa-chevron-right text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="compareContent" class="hidden space-y-6">
+                    <div class="bg-gradient-to-r from-gray-800 to-gray-700 p-6 rounded-2xl shadow-sm text-white flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h2 class="text-2xl font-bold mb-1">เปรียบเทียบภาพรวม (Overview) <span id="overviewBranchName" class="text-orange-400 text-lg"></span></h2>
+                            <p class="text-gray-300 text-sm" id="compareSubtitle">จากข้อมูลทั้งหมด - เดือน</p>
+                        </div>
+                        <div class="bg-white/20 px-4 py-2 rounded-xl backdrop-blur-sm text-center min-w-[150px]">
+                            <p class="text-xs text-orange-100 mb-1">เดือนที่ขายดีที่สุด 🌟</p>
+                            <h3 class="text-xl font-bold" id="bestMonthName">-</h3>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center gap-2">
+                            <div class="bg-orange-100 p-3 rounded-full text-orange-600"><i class="fas fa-coins text-xl"></i></div>
+                            <div><p class="text-xs text-gray-500 font-medium">ยอดขายรวมทั้งหมด</p><h3 id="compareTotalSales" class="text-lg font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center gap-2">
+                            <div class="bg-blue-100 p-3 rounded-full text-blue-600"><i class="fas fa-receipt text-xl"></i></div>
+                            <div><p class="text-xs text-gray-500 font-medium">จำนวนบิลทั้งหมด</p><h3 id="compareTotalBills" class="text-lg font-bold text-gray-800">0</h3></div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center gap-2">
+                            <div class="bg-green-100 p-3 rounded-full text-green-600"><i class="fas fa-arrow-trend-up text-xl"></i></div>
+                            <div><p class="text-xs text-gray-500 font-medium">ยอดเฉลี่ยต่อบิลรวม</p><h3 id="compareAvgBill" class="text-lg font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center gap-2">
+                            <div class="bg-purple-100 p-3 rounded-full text-purple-600"><i class="fas fa-chart-line text-xl"></i></div>
+                            <div><p class="text-xs text-gray-500 font-medium">ยอดขายเฉลี่ย/เดือน</p><h3 id="compareAvgSalesPerMonth" class="text-lg font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center gap-2">
+                            <div class="bg-teal-100 p-3 rounded-full text-teal-600"><i class="fas fa-file-invoice text-xl"></i></div>
+                            <div><p class="text-xs text-gray-500 font-medium">บิลเฉลี่ย/เดือน</p><h3 id="compareAvgBillsPerMonth" class="text-lg font-bold text-gray-800">0</h3></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 lg:col-span-2">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-4">เปรียบเทียบยอดขาย และ จำนวนบิล (รายเดือน)</h3>
+                            <div class="relative h-80 w-full"><canvas id="compareSalesChart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 relative">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-4" id="titleRightChart">สัดส่วนการชำระเงิน (รวมทุกเดือน)</h3>
+                            <div class="relative h-80 w-full flex justify-center items-center">
+                                <canvas id="comparePaymentChart"></canvas>
+                                <div id="comparePaymentEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-white/80">
+                                    <i class="fas fa-folder-open text-3xl mb-2"></i>
+                                    <p class="text-sm mt-2">ไม่มีข้อมูล</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50"><h3 class="text-lg font-semibold text-gray-800">สรุปรายละเอียดรายเดือน</h3></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100 text-gray-600 text-sm border-b">
+                                        <th class="px-6 py-3 font-semibold">เดือน / ปี</th>
+                                        <th class="px-6 py-3 font-semibold text-right">จำนวนวัน</th>
+                                        <th class="px-6 py-3 font-semibold text-right">จำนวนบิลรวม</th>
+                                        <th class="px-6 py-3 font-semibold text-right">ยอดเฉลี่ย/บิล</th>
+                                        <th class="px-6 py-3 font-semibold text-right">ยอดขายสุทธิ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="compareTableBody" class="text-sm text-gray-700 divide-y divide-gray-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                            <h3 class="text-lg font-semibold text-gray-800">เปรียบเทียบการชำระเงินรายเดือน</h3>
+                            <span class="text-xs text-orange-600 font-medium bg-orange-50 px-2 py-1 rounded-md border border-orange-200">อ้างอิง: รวมสุทธิ</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead id="comparePaymentTableHead" class="bg-gray-100 text-gray-600 text-sm border-b"></thead>
+                                <tbody id="comparePaymentTableBody" class="text-sm text-gray-700 divide-y divide-gray-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="singleMonthContent" class="hidden space-y-6 print-page-break">
+                    <div class="print:hidden bg-white p-4 rounded-2xl shadow-sm flex flex-col sm:flex-row items-center gap-4 justify-between border-l-4 border-blue-500">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-bullseye text-blue-500 text-xl"></i>
+                            <span class="font-semibold text-gray-700">เป้าหมายยอดขายรายวัน:</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="dailyTargetInput" value="15000" class="border border-gray-300 rounded-lg px-3 py-1.5 w-32 text-right focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            <span class="text-gray-600">บาท/วัน</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+                            <div class="bg-orange-100 p-3 rounded-full text-orange-600"><i class="fas fa-coins text-2xl"></i></div>
+                            <div><p class="text-sm text-gray-500 font-medium">ยอดขายสุทธิรวม</p><h3 id="singleTotalSales" class="text-2xl font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+                            <div class="bg-blue-100 p-3 rounded-full text-blue-600"><i class="fas fa-receipt text-2xl"></i></div>
+                            <div><p class="text-sm text-gray-500 font-medium">จำนวนบิลทั้งหมด</p><h3 id="singleTotalBills" class="text-2xl font-bold text-gray-800">0</h3></div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+                            <div class="bg-green-100 p-3 rounded-full text-green-600"><i class="fas fa-chart-line text-2xl"></i></div>
+                            <div><p class="text-sm text-gray-500 font-medium">ยอดเฉลี่ยต่อบิล</p><h3 id="singleAvgBill" class="text-2xl font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+                            <div class="bg-red-100 p-3 rounded-full text-red-600"><i class="fas fa-tags text-2xl"></i></div>
+                            <div><p class="text-sm text-gray-500 font-medium">ส่วนลดรวม</p><h3 id="singleTotalDiscount" class="text-2xl font-bold text-gray-800">0.00</h3></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">แนวโน้มยอดขายรายวัน</h3>
+                        <div class="relative h-72 w-full"><canvas id="singleSalesChart"></canvas></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-4">ยอดขาย (วันธรรมดา vs วันหยุด)</h3>
+                            <div class="relative h-64 w-full flex justify-center"><canvas id="singleWeekendChart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 relative">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-semibold text-gray-800">สัดส่วนการชำระเงิน</h3>
+                                <span class="text-[10px] text-orange-600 font-medium bg-orange-50 px-2 py-1 rounded-md border border-orange-200">รวมสุทธิ</span>
+                            </div>
+                            <div class="relative h-64 w-full flex justify-center">
+                                <canvas id="singlePaymentChart"></canvas>
+                                <div id="singlePaymentEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-gray-400 bg-white/80">
+                                    <i class="fas fa-info-circle text-3xl mb-2"></i>
+                                    <p class="text-sm mt-2">ไม่มีข้อมูลการชำระเงินของสาขา/เดือนนี้</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                            <h3 class="text-lg font-semibold text-gray-800">สรุปรายละเอียดการชำระเงิน</h3>
+                            <span class="text-xs text-orange-600 font-medium bg-orange-50 px-2 py-1 rounded-md border border-orange-200">อ้างอิง: รวมสุทธิ</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-gray-100 text-gray-600 text-sm border-b">
+                                    <tr>
+                                        <th class="px-6 py-3 font-semibold">ประเภทการชำระเงิน</th>
+                                        <th class="px-6 py-3 font-semibold text-right">ยอดรวม (บาท)</th>
+                                        <th class="px-6 py-3 font-semibold text-right">สัดส่วน (%)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="singlePaymentTableBody" class="text-sm text-gray-700 divide-y divide-gray-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
+                            <i class="fas fa-calendar-week text-orange-500"></i><h3 class="text-lg font-semibold text-gray-800">สรุปยอดขายแยกตามวันในสัปดาห์</h3>
+                        </div>
+                        <div class="overflow-x-auto p-4">
+                            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4" id="dowCardsContainer"></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50"><h3 class="text-lg font-semibold text-gray-800">รายละเอียดรายวัน</h3></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50 text-gray-500 text-sm border-b">
+                                        <th class="px-6 py-3 font-medium">วันที่</th>
+                                        <th class="px-6 py-3 font-medium text-right">จำนวนบิล</th>
+                                        <th class="px-6 py-3 font-medium text-right">ยอดรวม</th>
+                                        <th class="px-6 py-3 font-medium text-right">ส่วนลด</th>
+                                        <th class="px-6 py-3 font-medium text-right">ยอดสุทธิ</th>
+                                        <th class="px-6 py-3 font-medium text-center">สถานะเป้าหมาย</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="singleTableBody" class="text-sm text-gray-700 divide-y divide-gray-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- ================= APP 2: FOODSTORY REPORT ================= -->
+    <div id="foodstory-wrapper" class="hidden">
+        <div id="root"></div>
+    </div>
+
+    <!-- ================= APP 3: VOID REPORT ================= -->
+    <div id="void-wrapper" class="hidden relative">
+        <div id="exportOverlayVoid" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] hidden flex-col items-center justify-center transition-opacity">
+            <div class="bg-white p-8 rounded-xl shadow-2xl flex flex-col items-center">
+                <svg class="animate-spin -ml-1 mr-3 h-10 w-10 text-themeOrange mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p class="text-lg font-bold text-gray-800">กำลังสร้างไฟล์ Excel...</p>
+                <p class="text-sm text-gray-500 mt-1">กรุณารอสักครู่ ระบบกำลังจัดรูปแบบให้สวยงาม</p>
+            </div>
+        </div>
+
+        <div class="p-4 md:p-8 max-w-7xl mx-auto">
+            <header class="flex items-center mb-8 bg-white p-4 md:p-6 rounded-2xl shadow-sm border-l-4 border-l-themeOrange">
+                <div class="relative w-16 h-16 md:w-20 md:h-20 rounded-full bg-white border-2 border-themeYellow flex-shrink-0 flex items-center justify-center overflow-hidden shadow-sm cursor-pointer group" onclick="document.getElementById('voidLogoInput').click()" title="คลิกเพื่อเปลี่ยนโลโก้">
+                    <img id="voidClientLogo" src="Logo.jpg" onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=Logo&background=121212&color=FFC107&font-size=0.33';" alt="Client Logo" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-black bg-opacity-40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <i class="fas fa-camera text-white text-xl"></i>
+                    </div>
+                    <input type="file" id="voidLogoInput" accept="image/*" class="hidden print:hidden" onchange="handleVoidLogoUpload(event)">
+                </div>
+                
+                <div class="ml-6">
+                    <h1 class="text-2xl md:text-4xl font-bold text-themeBlack">
+                        สถานะการยกเลิก และ Void บิล
+                    </h1>
+                    <p class="text-gray-500 mt-1 text-sm md:text-base">รายงานสรุปรายการสินค้าที่ถูกยกเลิก (Cancel) และ Void ออกจากระบบ</p>
+                </div>
+            </header>
+
+            <div id="voidUploadContainer" class="mb-8 bg-white p-6 md:p-10 rounded-2xl shadow-sm border border-gray-200">
+                <div class="text-center">
+                    <h2 class="text-xl font-semibold mb-2 text-themeBlack">รอโหลดข้อมูลอัตโนมัติ หรือ ลากไฟล์มาวางที่นี่</h2>
+                    <p class="text-gray-500 text-sm mb-6">ระบบจะดึงไฟล์ /data/ ให้อัตโนมัติ หรือจะอัปโหลดเองก็ได้</p>
+                    
+                    <div id="voidDropZone" class="upload-area border-2 border-dashed border-gray-300 rounded-xl p-8 transition-colors duration-200 cursor-pointer relative hover:bg-gray-50">
+                        <input type="file" id="voidFileInput" accept=".csv, .xlsx, .xls" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" onchange="window.handleGlobalFiles(this.files)">
+                        <i class="fas fa-file-excel text-themeOrange text-5xl mb-4"></i>
+                        <p class="text-gray-700 font-medium pointer-events-none">ลากไฟล์มาวางที่นี่ หรือ <span class="text-themeOrange underline">คลิกเพื่อเลือกไฟล์</span></p>
+                    </div>
+                    
+                    <div class="mt-6 flex flex-wrap gap-4 justify-center">
+                        <label class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-medium cursor-pointer transition-colors shadow-sm flex items-center gap-2">
+                            <i class="fas fa-folder-open"></i> อัปโหลดทั้งโฟลเดอร์
+                            <input type="file" class="hidden" webkitdirectory directory multiple onchange="window.handleGlobalFiles(this.files)">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div id="voidDashboardContainer" class="hidden grid-cols-1 gap-8">
+                
+                <div class="flex justify-end gap-2 -mb-4 relative z-10">
+                    <button id="btnExportVoid" onclick="exportVoidToExcel()" class="hidden flex items-center px-4 py-2 bg-green-600 text-white hover:bg-green-700 border border-green-700 rounded-lg transition-colors duration-200 font-bold shadow-sm">
+                        <i class="fas fa-download mr-2"></i> Export Excel
+                    </button>
+                    <button onclick="resetVoidApp()" class="flex items-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-500 hover:text-white border border-red-200 hover:border-red-500 rounded-lg transition-colors duration-200 font-medium shadow-sm">
+                        <i class="fas fa-trash-alt mr-2"></i> ล้างข้อมูล
+                    </button>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex flex-col">
+                    <h2 class="text-xl font-bold mb-4 text-themeBlack flex items-center border-b pb-3">
+                        <span class="w-2 h-6 bg-themeOrange rounded-full mr-3"></span>สถิติรายวัน
+                    </h2>
+                    <div id="voidCancelChart" class="w-full h-80 min-h-[350px]"></div>
+                    
+                    <div class="mt-4 grid grid-cols-2 gap-4 text-center">
+                        <div class="bg-gray-50 p-4 rounded-xl border border-gray-100 shadow-sm">
+                            <p class="text-gray-500 text-sm font-medium">ยอด Cancel ทั้งหมด</p>
+                            <p class="text-3xl font-bold text-themeOrange mt-1" id="voidTotalCancelCount">0</p>
+                        </div>
+                        <div class="bg-gray-50 p-4 rounded-xl border border-gray-100 shadow-sm">
+                            <p class="text-gray-500 text-sm font-medium">ยอด Void ทั้งหมด</p>
+                            <p class="text-3xl font-bold text-themeYellow mt-1" id="voidTotalVoidCount">0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                    <h2 class="text-xl font-bold mb-4 text-themeBlack flex items-center border-b pb-3">
+                        <span class="w-2 h-6 bg-themeYellow rounded-full mr-3"></span>ตารางสรุปการยกเลิก และ Void บิล
+                    </h2>
+                    <div class="overflow-x-auto rounded-xl border border-gray-300 shadow-sm">
+                        <table class="min-w-full text-left text-sm whitespace-nowrap">
+                            <thead class="bg-themeBlack text-white uppercase">
+                                <tr>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">สาขา</th>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">วันที่เปิดบิล</th>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">ยกเลิกโดย</th>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">เวลาที่ยกเลิก</th>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">ชื่อสินค้า</th>
+                                    <th class="px-6 py-4 font-semibold text-themeOrange">หมายเหตุ</th>
+                                    <th class="px-6 py-4 font-semibold text-center border-l border-gray-700">Cancel</th>
+                                    <th class="px-6 py-4 font-semibold text-center border-l border-gray-700">Void</th>
+                                    <th class="px-6 py-4 font-semibold text-right border-l border-gray-700 text-red-400">มูลค่า (บาท)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="voidPivotTableBody" class="bg-white"></tbody>
+                            <tfoot class="bg-gray-100 font-bold text-themeBlack border-t-[3px] border-themeBlack">
+                                <tr>
+                                    <td class="px-6 py-4 text-right uppercase" colspan="6">Grand Total</td>
+                                    <td class="px-6 py-4 text-center border-l border-gray-300" id="voidFootCancelTotal">0</td>
+                                    <td class="px-6 py-4 text-center border-l border-gray-300" id="voidFootVoidTotal">0</td>
+                                    <td class="px-6 py-4 text-right border-l border-gray-300 text-red-600" id="voidFootValueTotal">0.00</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= APP 4: CUSTOM DASHBOARD MODULE ================= -->
+    <div id="custom-dash-wrapper" class="hidden relative">
+        <div class="max-w-5xl mx-auto bg-white min-h-screen shadow-lg rounded-lg p-8 my-4 border-t-8 border-orange-500">
+            
+            <div class="flex items-center space-x-6 mb-10 pb-6 border-b-2 border-yellow-400">
+                <div class="custom-drop-zone relative w-20 h-20 rounded-full bg-gray-100 border-4 border-orange-400 overflow-hidden shrink-0 flex items-center justify-center shadow-md cursor-pointer hover:bg-orange-50" data-id="logo">
+                    <div class="z-10 flex flex-col items-center pointer-events-none drop-text-container">
+                        <span id="logo-text" class="text-xs text-gray-400 text-center px-1">Logo<br>(Drop)</span>
+                    </div>
+                    <img id="auto-logo" class="absolute inset-0 w-full h-full object-cover hidden z-0" alt="Logo">
+                    <input type="file" class="hidden file-input" accept="image/*">
+                </div>
+
+                <div class="flex-1">
+                    <input type="text" 
+                           class="w-full text-4xl font-bold text-black border-none outline-none bg-transparent placeholder-gray-300 focus:ring-0" 
+                           placeholder="พิมพ์หัวข้อ Dashboard ของคุณที่นี่..." 
+                           value="">
+                    <input type="text" 
+                           class="w-full text-sm text-gray-500 mt-2 border-none outline-none bg-transparent placeholder-gray-300 focus:ring-0" 
+                           placeholder="พิมพ์รายละเอียด หรือหัวข้อย่อยสำหรับหน้านี้ได้..." 
+                           value="">
+                </div>
+            </div>
+
+            <div class="space-y-16">
+                <div class="custom-drop-zone relative w-full h-[550px] border-2 border-dashed border-orange-300 rounded-2xl bg-yellow-50 flex flex-col items-center justify-center overflow-hidden cursor-pointer hover:bg-yellow-100 group" data-id="photo-01">
+                    <div class="z-10 flex flex-col items-center pointer-events-none drop-text-container">
+                        <svg class="w-12 h-12 text-orange-500 mb-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span class="text-lg font-bold text-black">ลากไฟล์รูปภาพมาวางที่นี่ (โซน 1)</span>
+                        <span class="text-sm text-gray-500 mt-1">หรือคลิกเพื่อเลือกไฟล์ (รองรับ JPG, PNG)</span>
+                    </div>
+                    <img id="auto-photo-01" class="absolute inset-0 w-full h-full object-contain hidden z-0" alt="Photo 01">
+                    <input type="file" class="hidden file-input" accept="image/*">
+                </div>
+
+                <div class="custom-drop-zone relative w-full h-[550px] border-2 border-dashed border-orange-300 rounded-2xl bg-yellow-50 flex flex-col items-center justify-center overflow-hidden cursor-pointer hover:bg-yellow-100 group" data-id="photo-02">
+                    <div class="z-10 flex flex-col items-center pointer-events-none drop-text-container">
+                        <svg class="w-12 h-12 text-orange-500 mb-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span class="text-lg font-bold text-black">ลากไฟล์รูปภาพมาวางที่นี่ (โซน 2)</span>
+                        <span class="text-sm text-gray-500 mt-1">หรือคลิกเพื่อเลือกไฟล์ (รองรับ JPG, PNG)</span>
+                    </div>
+                    <img id="auto-photo-02" class="absolute inset-0 w-full h-full object-contain hidden z-0" alt="Photo 02">
+                    <input type="file" class="hidden file-input" accept="image/*">
+                </div>
+
+                <div class="custom-drop-zone relative w-full h-[550px] border-2 border-dashed border-orange-300 rounded-2xl bg-yellow-50 flex flex-col items-center justify-center overflow-hidden cursor-pointer hover:bg-yellow-100 group" data-id="photo-03">
+                    <div class="z-10 flex flex-col items-center pointer-events-none drop-text-container">
+                        <svg class="w-12 h-12 text-orange-500 mb-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span class="text-lg font-bold text-black">ลากไฟล์รูปภาพมาวางที่นี่ (โซน 3)</span>
+                        <span class="text-sm text-gray-500 mt-1">หรือคลิกเพื่อเลือกไฟล์ (รองรับ JPG, PNG)</span>
+                    </div>
+                    <img id="auto-photo-03" class="absolute inset-0 w-full h-full object-contain hidden z-0" alt="Photo 03">
+                    <input type="file" class="hidden file-input" accept="image/*">
+                </div>
+            </div>
+        </div>
+
+        <div id="customDashToast" class="fixed bottom-5 right-5 bg-black text-white px-6 py-3 rounded-lg shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-50">
+            กรุณาอัปโหลดไฟล์รูปภาพเท่านั้น!
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SCRIPTS SECTION: Central Core & Logic                      -->
+    <!-- ========================================================= -->
+    <script>
+        // Global State for Branches
+        window.allAvailableBranches = new Set(['รวมทุกสาขา']);
+        window.currentSelectedBranch = 'รวมทุกสาขา';
+
+        function changeGlobalBranch(branchName) {
+            window.currentSelectedBranch = branchName;
+            
+            // Re-render Mendori (Sales Report)
+            if (activeTab) {
+                if (activeTab === 'compare') renderCompareView();
+                else renderSingleMonthView(activeTab);
+            }
+            
+            // Re-render Foodstory (Category Report React)
+            window.dispatchEvent(new CustomEvent('branchChanged'));
+
+            // Re-render Void Report
+            if (typeof window.reRenderVoid === 'function') {
+                window.reRenderVoid();
+            }
+        }
+
+        function updateBranchDropdown() {
+            const select = document.getElementById('globalBranchSelect');
+            const container = document.getElementById('globalBranchFilterContainer');
+            
+            if (window.allAvailableBranches.size <= 1) {
+                container.classList.add('hidden');
+                return;
+            }
+            
+            container.classList.remove('hidden');
+            select.innerHTML = '';
+            
+            // ให้ 'รวมทุกสาขา' อยู่บนสุด
+            const optionAll = document.createElement('option');
+            optionAll.value = 'รวมทุกสาขา';
+            optionAll.textContent = 'รวมทุกสาขา';
+            if (window.currentSelectedBranch === 'รวมทุกสาขา') optionAll.selected = true;
+            select.appendChild(optionAll);
+
+            Array.from(window.allAvailableBranches).sort().forEach(branch => {
+                if (branch === 'รวมทุกสาขา' || branch === 'ไม่ระบุสาขา') return;
+                const option = document.createElement('option');
+                option.value = branch;
+                option.textContent = branch;
+                if (window.currentSelectedBranch === branch) option.selected = true;
+                select.appendChild(option);
+            });
+            
+            if (window.allAvailableBranches.has('ไม่ระบุสาขา')) {
+                const optionUnk = document.createElement('option');
+                optionUnk.value = 'ไม่ระบุสาขา';
+                optionUnk.textContent = 'ไม่ระบุสาขา';
+                if (window.currentSelectedBranch === 'ไม่ระบุสาขา') optionUnk.selected = true;
+                select.appendChild(optionUnk);
+            }
+        }
+
+        function readWorkbookUniversal(buffer) {
+            const utf8Text = new TextDecoder("utf-8").decode(buffer).trim();
+            if (utf8Text.toLowerCase().startsWith('<!doctype') || utf8Text.toLowerCase().startsWith('<html')) {
+                throw new Error("HTML File");
+            }
+
+            try {
+                const arr = new Uint8Array(buffer);
+                const isZip = arr[0] === 0x50 && arr[1] === 0x4B; 
+                const isXls = arr[0] === 0xD0 && arr[1] === 0xCF; 
+                if (isZip || isXls) {
+                    return XLSX.read(buffer, { type: 'array' });
+                }
+            } catch(e) {}
+
+            let textData = new TextDecoder("utf-8").decode(buffer);
+            const keywords = ['วันที่', 'ชื่อสินค้า', 'ยอด', 'รายการ', 'ชำระเงิน', 'ประเภท', 'สถานะ', 'เปิดบิล', 'สาขา'];
+            const hasKeyword = (str) => keywords.some(k => str.includes(k));
+            
+            if (!hasKeyword(textData.replace(/[\s\uFEFF]/g, '').toLowerCase())) {
+                try {
+                    const tisText = new TextDecoder("windows-874").decode(buffer);
+                    if (hasKeyword(tisText.replace(/[\s\uFEFF]/g, '').toLowerCase())) {
+                        textData = tisText;
+                    } else {
+                        const tis620Text = new TextDecoder("tis-620").decode(buffer);
+                        if (hasKeyword(tis620Text.replace(/[\s\uFEFF]/g, '').toLowerCase())) {
+                            textData = tis620Text;
+                        }
+                    }
+                } catch(e) {}
+            }
+            
+            textData = textData.replace(/^\uFEFF/, '');
+            
+            try {
+                return XLSX.read(textData, { type: 'string', raw: false });
+            } catch(e) {
+                return null; 
+            }
+        }
+
+        window.allCategoryRows = [];
+        window.globalVoidPivotData = {};
+        window.globalChartDataRaw = {};
+        window.globalVoidTotals = { cancel: 0, void: 0, value: 0 };
+
+        window.processCategoryData = function(data) {
+            window.allCategoryRows.push(data);
+            if (window.triggerCategoryRender) window.triggerCategoryRender(window.allCategoryRows);
+            window.dispatchEvent(new CustomEvent('updateCategoryReact'));
+        };
+
+        function showToast(msgLines) {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastHeader').innerText = "ทำงานสำเร็จ!";
+            toast.classList.remove('hidden');
+            document.getElementById('toastMessage').innerHTML = msgLines.join('<br/>');
+            setTimeout(() => toast.classList.remove('translate-x-full'), 10);
+            setTimeout(() => {
+                toast.classList.add('translate-x-full');
+                setTimeout(() => toast.classList.add('hidden'), 500);
+            }, 5000);
+        }
+
+        function switchGlobalTab(tabId) {
+            ['mendori', 'foodstory', 'void', 'custom-dash'].forEach(id => {
+                const wrapper = document.getElementById(`${id}-wrapper`);
+                if (wrapper) {
+                    if (id === tabId) { wrapper.classList.remove('hidden'); wrapper.classList.add('block'); } 
+                    else { wrapper.classList.add('hidden'); wrapper.classList.remove('block'); }
+                }
+            });
+
+            ['btn-mendori', 'btn-foodstory', 'btn-void', 'btn-custom-dash'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) btn.className = "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors";
+            });
+
+            if(tabId === 'mendori') { document.getElementById('btn-mendori').className = "border-orange-500 text-orange-600 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors"; } 
+            else if(tabId === 'foodstory') { document.getElementById('btn-foodstory').className = "border-blue-500 text-blue-600 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors"; } 
+            else if(tabId === 'void') { document.getElementById('btn-void').className = "border-red-500 text-red-600 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors"; }
+            else if(tabId === 'custom-dash') { document.getElementById('btn-custom-dash').className = "border-purple-500 text-purple-600 whitespace-nowrap py-4 px-1 border-b-2 font-bold text-base flex items-center gap-2 transition-colors"; }
+        }
+
+        function normalizeDatasets() {
+            const keys = Object.keys(datasets);
+            
+            const paymentOnlyKeys = keys.filter(k => 
+                datasets[k].paymentData && 
+                datasets[k].paymentData.length > 0 && 
+                (!datasets[k].dailyData || datasets[k].dailyData.length === 0)
+            );
+            
+            const dailyKeys = keys.filter(k => 
+                datasets[k].dailyData && datasets[k].dailyData.length > 0
+            );
+
+            paymentOnlyKeys.forEach(pKey => {
+                const pMonth = pKey.split(' ')[0];
+                let match = dailyKeys.find(dKey => dKey.startsWith(pMonth));
+
+                if (match) {
+                    datasets[match].paymentData = (datasets[match].paymentData && datasets[match].paymentData.length > 0) 
+                        ? datasets[match].paymentData.concat(datasets[pKey].paymentData)
+                        : datasets[pKey].paymentData;
+                    delete datasets[pKey]; 
+                }
+            });
+        }
+
+        async function fetchDefaultData() {
+            const overlay = document.getElementById('globalLoadingOverlay');
+            document.getElementById('loadingTitle').innerText = "กำลังค้นหาข้อมูลอัตโนมัติ...";
+            document.getElementById('loadingSub').innerText = "รอสักครู่ ระบบกำลังดึงฐานข้อมูล (ทยอยโหลดเพื่อป้องกันเซิร์ฟเวอร์บล็อก)...";
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+
+            const months = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+            const years = ['2024', '2025', '2026', '2027'];
+            const exts = ['.csv', '.xlsx']; 
+            const prefix = './data/'; 
+            const urlsToTry = [];
+            
+            const engTypes = ['sales', 'payment', 'category', 'void'];
+            const thTypes = ['ยอดขาย', 'การชำระเงิน', 'หมวดสินค้า', 'สถานะการสั่ง'];
+
+            engTypes.forEach(type => {
+                months.forEach(month => {
+                    exts.forEach(ext => urlsToTry.push(`${prefix}${type}-${month}${ext}`));
+                });
+            });
+
+            engTypes.forEach(type => {
+                months.forEach(month => {
+                    years.forEach(year => {
+                        exts.forEach(ext => urlsToTry.push(`${prefix}${type}-${month}-${year}${ext}`));
+                    });
+                });
+            });
+
+            thTypes.forEach(type => {
+                months.forEach(month => {
+                    exts.forEach(ext => urlsToTry.push(`${prefix}${type}-${month}${ext}`));
+                });
+            });
+
+            urlsToTry.push(`${prefix}ยอดขายสินค้าตามวัน.csv`, `${prefix}ยอดขายสินค้าตามวัน.xlsx`);
+            urlsToTry.push(`${prefix}รายงานสถานะการสั่งสินค้า.csv`, `${prefix}รายงานสถานะการสั่งสินค้า.xlsx`);
+            urlsToTry.push(`${prefix}รายงานสรุปยอดขายแยกตามวัน (1).csv`, `${prefix}รายงานสรุปยอดขายแยกตามวัน (1).xlsx`);
+
+            let loadedMendori = 0, loadedCategory = 0, loadedVoid = 0;
+
+            try {
+                const chunkSize = 40; 
+                const results = [];
+                
+                for (let i = 0; i < urlsToTry.length; i += chunkSize) {
+                    const chunkUrls = urlsToTry.slice(i, i + chunkSize);
+                    
+                    const fetchPromises = chunkUrls.map(filePath => {
+                        const cacheBuster = `?t=${new Date().getTime()}`; 
+                        return fetch(encodeURI(filePath) + cacheBuster, { cache: 'no-store' }).then(async (res) => {
+                            if (!res.ok) return null;
+                            const contentType = res.headers.get('content-type') || '';
+                            if (contentType.includes('text/html')) return null;
+                            const buffer = await res.arrayBuffer();
+                            return { filePath, buffer };
+                        }).catch(() => null);
+                    });
+
+                    const chunkResults = await Promise.all(fetchPromises);
+                    results.push(...chunkResults);
+                    await new Promise(resolve => setTimeout(resolve, 50));
+                }
+
+                const validResults = results.filter(r => r !== null);
+
+                for (const fileData of validResults) {
+                    try {
+                        const { filePath, buffer } = fileData;
+                        const workbook = readWorkbookUniversal(buffer);
+                        
+                        if (!workbook || !workbook.Sheets || !workbook.SheetNames || workbook.SheetNames.length === 0) continue;
+                        
+                        const rawJson = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: '' });
+                        const sampleStr = rawJson.slice(0, 20).map(r => r ? r.join('').toLowerCase() : '').join(' ').replace(/[\s\uFEFF\u200B]/g, '');
+                        
+                        const isVoid = filePath.toLowerCase().includes('void') || filePath.includes('สถานะสั่ง') || filePath.includes('สถานะการสั่ง') || (sampleStr.includes('ชื่อสินค้า') && (sampleStr.includes('สถานะ') || sampleStr.includes('status')));
+                        const isCategory = filePath.toLowerCase().includes('category') || filePath.includes('ยอดขายสินค้าตามวัน') || (sampleStr.includes('ชื่อสินค้า') && sampleStr.includes('จำนวน') && !isVoid);
+
+                        if (isCategory) {
+                            window.allCategoryRows.push(rawJson); 
+                            loadedCategory++;
+                        } else if (isVoid) {
+                            if(typeof window.processVoidData === 'function') { window.processVoidData(rawJson); loadedVoid++; }
+                        } else if (sampleStr.includes('ประเภทการชำระเงิน')) {
+                            const parsed = parsePaymentData(rawJson, filePath);
+                            if(parsed) { mergeDataset(parsed, 'payment'); loadedMendori++; }
+                        } else if (sampleStr.includes('วันที่') && (sampleStr.includes('ยอด') || sampleStr.includes('บิล') || sampleStr.includes('สุทธิ'))) {
+                            const parsed = parseDailyData(rawJson);
+                            if(parsed) { mergeDataset(parsed, 'daily'); loadedMendori++; }
+                        }
+                    } catch(e) {
+                        console.log(`ข้ามไฟล์: ${fileData.filePath}`);
+                    }
+                }
+                
+                updateBranchDropdown();
+
+                if (loadedCategory > 0) {
+                    if (window.triggerCategoryRender) window.triggerCategoryRender(window.allCategoryRows);
+                    window.dispatchEvent(new CustomEvent('updateCategoryReact'));
+                }
+
+                normalizeDatasets();
+
+                if (loadedMendori > 0 || loadedCategory > 0 || loadedVoid > 0) {
+                    if (loadedMendori > 0) {
+                        document.getElementById('emptyState').classList.add('hidden');
+                        document.getElementById('tabsWrapper').classList.remove('hidden');
+                        
+                        const validKeys = Object.keys(datasets).filter(k => (datasets[k].dailyData && datasets[k].dailyData.length > 0) || (datasets[k].paymentData && datasets[k].paymentData.length > 0));
+                        
+                        if(validKeys.length > 0) {
+                            buildTabs();
+                            const tabKeys = validKeys.sort((a, b) => (datasets[a].sortDate || 0) - (datasets[b].sortDate || 0));
+                            if (tabKeys.length > 1) switchTab('compare'); else if(tabKeys.length === 1) switchTab(tabKeys[0]);
+                        }
+                    }
+
+                    let toastMsgs = [];
+                    if(loadedMendori > 0) toastMsgs.push(`• Sales & Payment: อ่านข้อมูล ${loadedMendori} ไฟล์`);
+                    if(loadedCategory > 0) toastMsgs.push(`• Category Report: อ่านข้อมูล ${loadedCategory} ไฟล์`);
+                    if(loadedVoid > 0) toastMsgs.push(`• Void Report: อ่านข้อมูล ${loadedVoid} ไฟล์`);
+                    showToast(toastMsgs);
+
+                    if (loadedVoid > 0 && loadedMendori === 0 && loadedCategory === 0) switchGlobalTab('void');
+                    else if (loadedCategory > 0 && loadedMendori === 0) switchGlobalTab('foodstory');
+                    else switchGlobalTab('mendori');
+                }
+            } catch (err) {
+                console.error("Auto Fetch Error:", err);
+            } finally {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }
+        }
+
+        window.handleGlobalFiles = async function(files) {
+            if (!files || files.length === 0) return;
+            
+            const overlay = document.getElementById('globalLoadingOverlay');
+            document.getElementById('loadingTitle').innerText = "กำลังประมวลผลข้อมูล...";
+            document.getElementById('loadingSub').innerText = "ระบบกำลังแยกแยะไฟล์และจับกลุ่มอัตโนมัติ";
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            
+            let loadedMendori = 0, loadedCategory = 0, loadedVoid = 0;
+
+            try {
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const name = file.name.toLowerCase();
+                    if (!['.xlsx', '.xls', '.csv'].some(ext => name.endsWith(ext))) continue;
+
+                    const data = await readFileAsArrayBuffer(file);
+                    
+                    try {
+                        const workbook = readWorkbookUniversal(data);
+                        if (!workbook || !workbook.Sheets || !workbook.SheetNames || workbook.SheetNames.length === 0) continue;
+                        
+                        const rawJson = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: '' });
+                        const sampleStr = rawJson.slice(0, 20).map(r => r ? r.join('').toLowerCase() : '').join(' ').replace(/[\s\uFEFF\u200B]/g, '');
+                        
+                        const isVoid = name.includes('void') || name.includes('สถานะสั่ง') || name.includes('สถานะการสั่ง') || (sampleStr.includes('ชื่อสินค้า') && (sampleStr.includes('สถานะ') || sampleStr.includes('status')));
+                        const isCategory = name.includes('category') || name.includes('ยอดขายสินค้าตามวัน') || (sampleStr.includes('ชื่อสินค้า') && sampleStr.includes('จำนวน') && !isVoid);
+
+                        if (isCategory) {
+                            window.processCategoryData(rawJson); loadedCategory++;
+                        } else if (isVoid) {
+                            if(typeof window.processVoidData === 'function') { window.processVoidData(rawJson); loadedVoid++; }
+                        } else if (sampleStr.includes('ประเภทการชำระเงิน')) {
+                            const parsed = parsePaymentData(rawJson, file.name);
+                            if(parsed) { mergeDataset(parsed, 'payment'); loadedMendori++; }
+                        } else if (sampleStr.includes('วันที่') && (sampleStr.includes('ยอด') || sampleStr.includes('บิล') || sampleStr.includes('สุทธิ'))) {
+                            const parsed = parseDailyData(rawJson);
+                            if(parsed) { mergeDataset(parsed, 'daily'); loadedMendori++; }
+                        }
+                    } catch(e) { console.log(`ข้ามไฟล์: ${file.name}`); }
+                }
+
+                updateBranchDropdown();
+
+                if (loadedCategory > 0) {
+                    window.dispatchEvent(new CustomEvent('updateCategoryReact'));
+                }
+
+                normalizeDatasets();
+
+                if (loadedMendori > 0 || loadedCategory > 0 || loadedVoid > 0) {
+                    if (loadedMendori > 0) {
+                        document.getElementById('emptyState').classList.add('hidden');
+                        document.getElementById('tabsWrapper').classList.remove('hidden');
+                        
+                        const validKeys = Object.keys(datasets).filter(k => (datasets[k].dailyData && datasets[k].dailyData.length > 0) || (datasets[k].paymentData && datasets[k].paymentData.length > 0));
+                        
+                        if(validKeys.length > 0) {
+                            buildTabs();
+                            const tabKeys = validKeys.sort((a, b) => (datasets[a].sortDate || 0) - (datasets[b].sortDate || 0));
+                            if (tabKeys.length > 1) switchTab('compare'); else if(tabKeys.length === 1) switchTab(tabKeys[0]);
+                        }
+                    }
+
+                    let toastMsgs = [];
+                    if(loadedMendori > 0) toastMsgs.push(`• Sales & Payment: อัปเดต ${loadedMendori} ไฟล์`);
+                    if(loadedCategory > 0) toastMsgs.push(`• Category Report: อัปเดต ${loadedCategory} ไฟล์`);
+                    if(loadedVoid > 0) toastMsgs.push(`• Void Report: อัปเดต ${loadedVoid} ไฟล์`);
+                    showToast(toastMsgs);
+
+                    if (loadedVoid > 0 && loadedMendori === 0 && loadedCategory === 0) switchGlobalTab('void');
+                    else if (loadedCategory > 0 && loadedMendori === 0) switchGlobalTab('foodstory');
+                    else switchGlobalTab('mendori');
+                } else {
+                    alert("ไม่พบข้อมูลตารางที่ตรงกับระบบ");
+                }
+            } catch(e) {
+                console.error("Manual Upload Error:", e);
+                alert("เกิดข้อผิดพลาดระหว่างประมวลผลไฟล์");
+            } finally {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => { fetchDefaultData(); }, 1200);
+
+            const dropZone = document.getElementById('dropZone');
+            const emptyState = document.getElementById('emptyState');
+            
+            window.addEventListener('dragover', (e) => e.preventDefault());
+            window.addEventListener('drop', (e) => e.preventDefault());
+            
+            [dropZone, emptyState].forEach(zone => {
+                if(!zone) return;
+                zone.addEventListener('dragover', (e) => { 
+                    e.preventDefault(); 
+                    zone.classList.add('border-orange-500', 'bg-orange-50'); 
+                });
+                zone.addEventListener('dragleave', (e) => { 
+                    e.preventDefault(); 
+                    zone.classList.remove('border-orange-500', 'bg-orange-50'); 
+                });
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault(); 
+                    zone.classList.remove('border-orange-500', 'bg-orange-50');
+                    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) window.handleGlobalFiles(e.dataTransfer.files);
+                });
+            });
+
+            // Custom Dashboard Logic
+            const autoLoadImage = (imgId, baseFilename) => {
+                const imgElement = document.getElementById(imgId);
+                const textContainer = imgElement.previousElementSibling;
+                const extensions = ['.jpg', '.png', '.jpeg', '.webp', '.JPG', '.PNG', '.JPEG'];
+                const bases = Array.isArray(baseFilename) ? baseFilename : [baseFilename];
+                let currentBase = 0; let currentExt = 0;
+                const tryNextExtension = () => {
+                    if (currentBase < bases.length) {
+                        if (currentExt < extensions.length) {
+                            imgElement.src = bases[currentBase] + extensions[currentExt] + '?t=' + new Date().getTime();
+                            currentExt++;
+                        } else {
+                            currentBase++; currentExt = 0; tryNextExtension();
+                        }
+                    } else {
+                        imgElement.classList.add('hidden');
+                        if(textContainer) textContainer.classList.remove('hidden');
+                    }
+                };
+                imgElement.onload = () => { imgElement.classList.remove('hidden'); if(textContainer) textContainer.classList.add('hidden'); };
+                imgElement.onerror = () => { tryNextExtension(); };
+                tryNextExtension();
+            };
+            autoLoadImage('auto-logo', ['./Logo', './logo']);
+            autoLoadImage('auto-photo-01', ['./data/photo-01', './data/Photo-01']);
+            autoLoadImage('auto-photo-02', ['./data/photo-02', './data/Photo-02']);
+            autoLoadImage('auto-photo-03', ['./data/photo-03', './data/Photo-03']);
+
+            const customDropZones = document.querySelectorAll('.custom-drop-zone');
+            const displayImage = (file, imgElement, textContainer) => {
+                if (!file.type.startsWith('image/')) {
+                    const toast = document.getElementById('customDashToast');
+                    toast.classList.remove('opacity-0');
+                    setTimeout(() => { toast.classList.add('opacity-0'); }, 3000);
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => { imgElement.src = e.target.result; imgElement.classList.remove('hidden'); textContainer.classList.add('hidden'); };
+                reader.readAsDataURL(file);
+            };
+            customDropZones.forEach(zone => {
+                const fileInput = zone.querySelector('.file-input'); const imgElement = zone.querySelector('img'); const textContainer = zone.querySelector('.drop-text-container');
+                zone.addEventListener('click', () => { fileInput.click(); });
+                fileInput.addEventListener('change', (e) => { if (e.target.files.length > 0) displayImage(e.target.files[0], imgElement, textContainer); });
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+                zone.addEventListener('dragleave', (e) => { e.preventDefault(); zone.classList.remove('dragover'); });
+                zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('dragover'); if (e.dataTransfer.files.length > 0) displayImage(e.dataTransfer.files[0], imgElement, textContainer); });
+            });
+        });
+
+        let datasets = {}; 
+        let activeTab = null;
+        let chartInst = { compareSales: null, comparePayment: null, singleSales: null, singleWeekend: null, singlePayment: null };
+        let currentDailyTarget = 15000;
+
+        const paymentColors = [
+            { key: 'k plus', color: '#16a34a' }, { key: 'kplus', color: '#16a34a' },      
+            { key: 'พร้อมเพย์ (edc)', color: '#fdba74' }, { key: 'พร้อมเพย์', color: '#ea580c' },      
+            { key: 'เงินสด', color: '#3b82f6' }, { key: 'cash', color: '#3b82f6' },         
+            { key: 'edc', color: '#fca5a5' }, { key: 'เครดิต', color: '#a855f7' },        
+            { key: 'credit', color: '#a855f7' }, { key: 'บัตร', color: '#a855f7' },
+            { key: 'คูปอง', color: '#f59e0b' }, { key: 'voucher', color: '#f59e0b' },
+            { key: 'แกร็บ', color: '#4ade80' }, { key: 'grab', color: '#4ade80' },
+            { key: 'foodpanda', color: '#db2777' }, { key: 'lineman', color: '#a3e635' }       
+        ];
+
+        function getPaymentColor(name) {
+            const lowerName = name.toLowerCase().replace(/\s+/g, ' ');
+            for (const item of paymentColors) { if (lowerName.includes(item.key)) return item.color; }
+            return '#f97316';
+        }
+
+        if (document.getElementById('dailyTargetInput')) {
+            document.getElementById('dailyTargetInput').addEventListener('input', function(e) {
+                currentDailyTarget = Number(e.target.value) || 0;
+                if (activeTab && activeTab !== 'compare') renderSingleMonthView(activeTab);
+            });
+        }
+
+        function updateLogo(event) {
+            const file = event.target.files[0];
+            if (file) document.getElementById('dashboardLogo').src = URL.createObjectURL(file);
+        }
+
+        function scrollTabs(direction) {
+            const container = document.getElementById('tabsContainer');
+            if (direction === 'left') container.scrollBy({ left: -250, behavior: 'smooth' });
+            else container.scrollBy({ left: 250, behavior: 'smooth' });
+        }
+
+        function mergeDataset(parsed, type) {
+            if (!parsed) return;
+            const key = parsed.monthName;
+            if (!datasets[key]) datasets[key] = { dailyData: [], paymentData: [], sortDate: parsed.sortDate || 0 };
+            
+            if (type === 'daily') {
+                datasets[key].dailyData = datasets[key].dailyData.concat(parsed.data);
+                if (datasets[key].sortDate === 0) datasets[key].sortDate = parsed.sortDate;
+            } else if (type === 'payment') {
+                datasets[key].paymentData = datasets[key].paymentData.concat(parsed.data);
+                if (datasets[key].sortDate === 0) datasets[key].sortDate = parsed.sortDate;
+            }
+        }
+
+        function readFileAsArrayBuffer(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(new Uint8Array(e.target.result));
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function extractMonthFromFilename(filename) {
+            const engMonths = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+            const thMonthsFull = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+            const lowerName = filename.toLowerCase();
+            let monthIdx = -1, year = -1;
+            
+            for(let i=0; i<engMonths.length; i++) { 
+                if(lowerName.includes(engMonths[i]) || lowerName.includes(thMonthsFull[i])) { monthIdx = i; break; } 
+            }
+            if(monthIdx === -1) {
+                const numMatch = lowerName.match(/[-_\s](\d{1,2})(?:\.\w+|-|_|\s|\)|$)/);
+                if(numMatch) { let mNum = parseInt(numMatch[1]); if(mNum >= 1 && mNum <= 12) monthIdx = mNum - 1; }
+            }
+            const yearMatch = filename.match(/(20\d{2}|25\d{2})/);
+            if(yearMatch) year = parseInt(yearMatch[1]);
+            else year = new Date().getFullYear();
+
+            if(monthIdx !== -1) {
+                let jsYear = year > 2500 ? year - 543 : year;
+                let d = new Date(jsYear, monthIdx, 1);
+                return { monthName: d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }), sortDate: d.getTime() };
+            }
+            return { monthName: filename, sortDate: 0 }; 
+        }
+
+        function parsePaymentData(rawData, filename) {
+            let headerIdx = -1, colMap = {};
+            for (let i = 0; i < Math.min(20, rawData.length); i++) {
+                const row = rawData[i];
+                if (!row || row.filter(c => c !== undefined && c !== null && c !== '').length < 3) continue;
+                const rowStr = row.map(c => c !== undefined && c !== null ? c.toString().replace(/\s/g, '') : '').join('').toLowerCase();
+                
+                if (rowStr.includes('ประเภทการชำระเงิน')) {
+                    headerIdx = i;
+                    row.forEach((cell, idx) => {
+                        if (!cell) return;
+                        const header = cell.toString().toLowerCase().replace(/\s+/g, '');
+                        if (header.includes('ประเภทการชำระเงิน')) colMap.type = idx;
+                        else if (header.includes('รวมสุทธิ') || header.includes('ยอดสุทธิ') || header === 'net') colMap.net = idx;
+                        else if (header.includes('ยอดก่อนภาษี') || header.includes('ยอดรวม+ค่าบริการ') || header.includes('ยอดรวม') || header.includes('จำนวนเงิน')) {
+                            if (colMap.pretax === undefined && !header.includes('รวมสุทธิ')) colMap.pretax = idx;
+                        }
+                        else if (header.includes('สาขา') || header === 'branch') colMap.branch = idx;
+                    });
+                    break;
+                }
+            }
+            if (headerIdx === -1 || colMap.type === undefined) return null;
+            
+            const targetCol = colMap.net !== undefined ? colMap.net : (colMap.pretax !== undefined ? colMap.pretax : colMap.type + 1);
+            let payments = [];
+            for (let i = headerIdx + 1; i < rawData.length; i++) {
+                const row = rawData[i];
+                if (!row || row[colMap.type] === undefined) continue;
+                let typeName = row[colMap.type].toString().trim();
+                if (typeName === '' || typeName.includes('รวม') || typeName.toLowerCase().includes('total')) continue; 
+                
+                const rawVal = row[targetCol] !== undefined ? row[targetCol] : 0;
+                let netVal = parseFloat(rawVal.toString().replace(/,/g, '').trim()) || 0;
+                
+                let branchName = (colMap.branch !== undefined && row[colMap.branch]) ? row[colMap.branch].toString().trim() : 'ไม่ระบุสาขา';
+                if(branchName) window.allAvailableBranches.add(branchName);
+
+                payments.push({ type: typeName, net: netVal, branch: branchName });
+            }
+            if (payments.length === 0) return null; 
+            const dateInfo = extractMonthFromFilename(filename);
+            return { data: payments, monthName: dateInfo ? dateInfo.monthName : "ไฟล์ไม่ระบุเดือน", sortDate: dateInfo ? dateInfo.sortDate : 0 };
+        }
+
+        function parseDailyData(rawData) {
+            let headerIdx = -1, colMap = {}, discountCols = [];
+            for (let i = 0; i < Math.min(20, rawData.length); i++) {
+                const row = rawData[i];
+                if (!row || row.filter(c => c !== undefined && c !== null && c !== '').length < 3) continue; 
+                const rowStr = row.join('').toLowerCase();
+                if (rowStr.includes('วัน') && (rowStr.includes('ยอด') || rowStr.includes('บิล') || rowStr.includes('สุทธิ'))) {
+                    headerIdx = i;
+                    row.forEach((cell, idx) => {
+                        if (!cell) return;
+                        const header = cell.toString().toLowerCase().replace(/\s+/g, '');
+                        if (header.includes('วันที่') || header.includes('date')) colMap.date = idx;
+                        else if (header.includes('สุทธิ') || header === 'net') colMap.net = idx;
+                        else if (header === 'ส่วนลดสินค้า' || header === 'ส่วนลดบิล' || header === 'ส่วนลด') discountCols.push(idx);
+                        else if (header.includes('ยอดก่อนลด') || header === 'ยอดรวม' || header === 'total') { if (colMap.total === undefined) colMap.total = idx; } 
+                        else if (header.includes('จำนวนบิล') || header === 'บิล' || header.includes('ใบเสร็จ') || header.includes('bills')) colMap.bills = idx;
+                        else if (header.includes('สาขา') || header === 'branch') colMap.branch = idx;
+                    });
+                    break;
+                }
+            }
+            if (headerIdx === -1 || colMap.date === undefined) return null;
+
+            let rowDataList = [], firstValidDateObj = null;
+            const parseNum = (val) => {
+                if (val === undefined || val === null || val === '') return 0;
+                if (typeof val === 'number') return val;
+                const num = parseFloat(val.toString().replace(/,/g, '').trim()); 
+                return isNaN(num) ? 0 : num;
+            };
+
+            for (let i = headerIdx + 1; i < rawData.length; i++) {
+                const row = rawData[i];
+                if (!row || !row[colMap.date]) continue;
+                const dateVal = row[colMap.date].toString().trim();
+                if (dateVal === '' || dateVal.toLowerCase().includes('รวม') || dateVal.toLowerCase().includes('total')) continue; 
+
+                let dateObj;
+                if (typeof row[colMap.date] === 'number') dateObj = new Date(Math.round((row[colMap.date] - 25569) * 86400 * 1000));
+                else {
+                    const parts = dateVal.split(/[\/\-]/);
+                    if (parts.length >= 3) {
+                        if (parts[0].length === 4) dateObj = new Date(parts[0], parts[1]-1, parts[2]);
+                        else dateObj = new Date(parts[2], parts[1] - 1, parts[0]);
+                    } else dateObj = new Date(dateVal);
+                }
+                if (isNaN(dateObj.getTime())) continue;
+                if (!firstValidDateObj) firstValidDateObj = dateObj;
+
+                let rowTotal = colMap.total !== undefined ? parseNum(row[colMap.total]) : 0;
+                let rowNet = colMap.net !== undefined ? parseNum(row[colMap.net]) : 0;
+                let totalDiscount = 0;
+                discountCols.forEach(idx => { totalDiscount += parseNum(row[idx]); });
+
+                if (colMap.net === undefined || rowNet === 0) rowNet = rowTotal - totalDiscount;
+                if (rowTotal === 0 && rowNet > 0) rowTotal = rowNet + totalDiscount;
+                if (rowNet === rowTotal && totalDiscount > 0) rowNet = rowTotal - totalDiscount;
+                
+                let branchName = (colMap.branch !== undefined && row[colMap.branch]) ? row[colMap.branch].toString().trim() : 'ไม่ระบุสาขา';
+                if (branchName) window.allAvailableBranches.add(branchName);
+
+                rowDataList.push({ 
+                    dateStr: dateObj.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' }), 
+                    jsDate: dateObj, total: rowTotal, discount: totalDiscount, net: rowNet, 
+                    bills: colMap.bills !== undefined ? parseNum(row[colMap.bills]) : 0,
+                    branch: branchName 
+                });
+            }
+            if (rowDataList.length === 0) return null; 
+            return { data: rowDataList, monthName: firstValidDateObj ? firstValidDateObj.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }) : "Unknown", sortDate: firstValidDateObj ? firstValidDateObj.getTime() : 0 };
+        }
+
+        // ================= Dynamic Aggregation Logic =================
+        function aggregateDailyData(rawDataList) {
+            let summary = { totalSales: 0, totalNetSales: 0, totalDiscount: 0, totalBills: 0, weekdaySales: 0, weekendSales: 0, daysCount: 0 };
+            const dailyMap = {}; // Group by dateStr in case of multiple branches in same day
+            
+            rawDataList.forEach(item => {
+                if (!dailyMap[item.dateStr]) {
+                    dailyMap[item.dateStr] = { ...item, total: 0, discount: 0, net: 0, bills: 0 };
+                    summary.daysCount++;
+                }
+                dailyMap[item.dateStr].total += item.total;
+                dailyMap[item.dateStr].discount += item.discount;
+                dailyMap[item.dateStr].net += item.net;
+                dailyMap[item.dateStr].bills += item.bills;
+
+                summary.totalSales += item.total; 
+                summary.totalNetSales += item.net; 
+                summary.totalDiscount += item.discount; 
+                summary.totalBills += item.bills;
+                
+                const day = item.jsDate.getDay();
+                if (day === 0 || day === 6) summary.weekendSales += item.net; 
+                else summary.weekdaySales += item.net;
+            });
+            return { summary, aggregatedDaily: Object.values(dailyMap).sort((a,b) => a.jsDate - b.jsDate) };
+        }
+
+        function getFilteredDataForMonth(monthKey) {
+            const rawDaily = datasets[monthKey].dailyData || [];
+            const rawPay = datasets[monthKey].paymentData || [];
+            const b = window.currentSelectedBranch;
+            
+            const filteredDaily = (b === 'รวมทุกสาขา') ? rawDaily : rawDaily.filter(d => d.branch === b);
+            const filteredPay = (b === 'รวมทุกสาขา') ? rawPay : rawPay.filter(p => p.branch === b);
+            
+            return { ...aggregateDailyData(filteredDaily), filteredPay };
+        }
+        // ============================================================
+
+        function buildTabs() {
+            const tabsContainer = document.getElementById('tabsContainer');
+            tabsContainer.innerHTML = '';
+            
+            const validKeys = Object.keys(datasets).filter(k => (datasets[k].dailyData && datasets[k].dailyData.length > 0) || (datasets[k].paymentData && datasets[k].paymentData.length > 0));
+            const tabKeys = validKeys.sort((a, b) => (datasets[a].sortDate || 0) - (datasets[b].sortDate || 0));
+            
+            if (tabKeys.length > 1) {
+                const btn = document.createElement('button');
+                btn.className = `tab-btn whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-semibold transition-all`;
+                btn.innerHTML = `<i class="fas fa-chart-bar mr-2"></i>เปรียบเทียบภาพรวม`;
+                btn.onclick = () => switchTab('compare'); btn.id = 'tab-compare';
+                tabsContainer.appendChild(btn);
+            }
+
+            tabKeys.forEach(key => {
+                const btn = document.createElement('button');
+                btn.className = `tab-btn whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-medium transition-all`;
+                const hasDaily = datasets[key].dailyData && datasets[key].dailyData.length > 0;
+                const hasPayment = datasets[key].paymentData && datasets[key].paymentData.length > 0;
+                let icons = '';
+                if(hasDaily) icons += '<i class="fas fa-calendar-alt text-green-500 mr-1" title="มียอดขายรายวัน"></i>';
+                if(hasPayment) icons += '<i class="fas fa-wallet text-blue-500 mr-1" title="มีการชำระเงิน"></i>';
+                btn.innerHTML = `${icons} ${key}`;
+                btn.onclick = () => switchTab(key); btn.id = `tab-${key.replace(/\s+/g, '-')}`;
+                tabsContainer.appendChild(btn);
+            });
+        }
+
+        function switchTab(tabId) {
+            activeTab = tabId;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-500', 'text-white', 'shadow-md');
+                btn.classList.add('bg-white', 'text-gray-600', 'border', 'border-gray-200', 'hover:bg-orange-50');
+            });
+            const activeBtn = document.getElementById(tabId === 'compare' ? 'tab-compare' : `tab-${tabId.replace(/\s+/g, '-')}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-white', 'text-gray-600', 'border', 'border-gray-200', 'hover:bg-orange-50');
+                activeBtn.classList.add('bg-orange-500', 'text-white', 'shadow-md');
+            }
+
+            if (tabId === 'compare') { 
+                document.getElementById('compareContent').classList.remove('hidden'); 
+                document.getElementById('singleMonthContent').classList.add('hidden'); 
+                renderCompareView(); 
+            } else { 
+                document.getElementById('compareContent').classList.add('hidden'); 
+                document.getElementById('singleMonthContent').classList.remove('hidden'); 
+                renderSingleMonthView(tabId); 
+            }
+        }
+
+        function renderCompareView() {
+            let totalSalesAll = 0, totalBillsAll = 0, bestSales = 0, bestMonthName = "-";
+            const labels = [], salesData = [], billsData = [];
+            const allPayments = {}; 
+            const branchSalesTotal = {}; // สำหรับกราฟสาขา
+            
+            const tbody = document.getElementById('compareTableBody'); tbody.innerHTML = '';
+            
+            const validKeys = Object.keys(datasets).filter(k => (datasets[k].dailyData && datasets[k].dailyData.length > 0) || (datasets[k].paymentData && datasets[k].paymentData.length > 0));
+            const sortedKeys = validKeys.sort((a, b) => (datasets[a].sortDate || 0) - (datasets[b].sortDate || 0));
+            
+            let activeMonthsCount = 0;
+            
+            // Header Text
+            const overviewBranchName = document.getElementById('overviewBranchName');
+            if(window.currentSelectedBranch !== 'รวมทุกสาขา') {
+                overviewBranchName.innerHTML = `<span class="bg-orange-100 text-orange-700 px-3 py-1 rounded-full border border-orange-300 ml-2 text-sm"><i class="fas fa-store"></i> ${window.currentSelectedBranch}</span>`;
+            } else {
+                overviewBranchName.innerHTML = '';
+            }
+
+            for (const month of sortedKeys) {
+                const { summary, filteredPay } = getFilteredDataForMonth(month);
+                
+                // สำหรับ Chart สาขา (ใช้ rawData ที่ไม่ได้ filter branch ออก)
+                if (window.currentSelectedBranch === 'รวมทุกสาขา' && datasets[month].dailyData) {
+                    datasets[month].dailyData.forEach(d => {
+                        branchSalesTotal[d.branch] = (branchSalesTotal[d.branch] || 0) + d.net;
+                    });
+                }
+
+                if(summary.daysCount > 0) {
+                    activeMonthsCount++;
+                    totalSalesAll += summary.totalNetSales;
+                    totalBillsAll += summary.totalBills;
+                    labels.push(month); salesData.push(summary.totalNetSales); billsData.push(summary.totalBills);
+                    if (summary.totalNetSales > bestSales) { bestSales = summary.totalNetSales; bestMonthName = month; }
+
+                    const avg = summary.totalBills > 0 ? (summary.totalNetSales / summary.totalBills) : 0;
+                    const tr = document.createElement('tr'); tr.className = 'hover:bg-orange-50 transition-colors';
+                    tr.innerHTML = `<td class="px-6 py-4 whitespace-nowrap font-semibold text-gray-800">${month}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-gray-600">${summary.daysCount} วัน</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right">${summary.totalBills.toLocaleString()}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right">${avg.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right font-bold text-orange-600">${summary.totalNetSales.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>`;
+                    tbody.appendChild(tr);
+                }
+                
+                if(filteredPay) {
+                    filteredPay.forEach(p => {
+                        if(allPayments[p.type]) allPayments[p.type] += p.net; else allPayments[p.type] = p.net;
+                    });
+                }
+            }
+
+            document.getElementById('compareSubtitle').textContent = `จากข้อมูลทั้งหมด ${activeMonthsCount} เดือน`;
+            document.getElementById('bestMonthName').textContent = bestMonthName;
+            document.getElementById('compareTotalSales').textContent = totalSalesAll.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('compareTotalBills').textContent = totalBillsAll.toLocaleString();
+            document.getElementById('compareAvgBill').textContent = (totalBillsAll > 0 ? totalSalesAll / totalBillsAll : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('compareAvgSalesPerMonth').textContent = (activeMonthsCount > 0 ? totalSalesAll / activeMonthsCount : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('compareAvgBillsPerMonth').textContent = (activeMonthsCount > 0 ? totalBillsAll / activeMonthsCount : 0).toLocaleString(undefined, {maximumFractionDigits: 0});
+
+            if (chartInst.compareSales) chartInst.compareSales.destroy();
+            if (labels.length > 0) {
+                const ctx = document.getElementById('compareSalesChart').getContext('2d');
+                const barGradient = ctx.createLinearGradient(0, 0, 0, 400);
+                barGradient.addColorStop(0, 'rgba(251, 146, 60, 1)'); barGradient.addColorStop(1, 'rgba(194, 65, 12, 0.8)');
+                
+                chartInst.compareSales = new Chart(ctx, {
+                    type: 'bar',
+                    data: { labels: labels, datasets: [
+                            { type: 'bar', label: 'ยอดขายสุทธิ', data: salesData, backgroundColor: barGradient, borderRadius: 4, yAxisID: 'y' },
+                            { type: 'line', label: 'จำนวนบิล', data: billsData, borderColor: '#3b82f6', backgroundColor: '#ffffff', borderWidth: 3, pointRadius: 5, tension: 0.3, yAxisID: 'y1' }
+                        ] },
+                    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                        scales: { y: { type: 'linear', position: 'left' }, y1: { type: 'linear', position: 'right', grid: { drawOnChartArea: false } } }
+                    }
+                });
+            }
+
+            if (chartInst.comparePayment) chartInst.comparePayment.destroy();
+            
+            // Logic for Right Chart: If "รวมทุกสาขา", show Branch Split Pie. If specific branch, show Payment Pie.
+            const rightChartTitle = document.getElementById('titleRightChart');
+            let rightChartKeys = [], rightChartData = [], rightChartColors = [];
+            let isBranchChart = (window.currentSelectedBranch === 'รวมทุกสาขา' && Object.keys(branchSalesTotal).length > 1);
+
+            if (isBranchChart) {
+                rightChartTitle.innerText = "สัดส่วนยอดขายแยกร้าน/สาขา";
+                rightChartKeys = Object.keys(branchSalesTotal);
+                rightChartData = rightChartKeys.map(k => branchSalesTotal[k]);
+                // Generate random colors for branches
+                rightChartColors = rightChartKeys.map((_, i) => `hsl(${(i * 360 / rightChartKeys.length) % 360}, 70%, 50%)`);
+            } else {
+                rightChartTitle.innerText = `สัดส่วนการชำระเงิน (${window.currentSelectedBranch})`;
+                rightChartKeys = Object.keys(allPayments);
+                rightChartData = rightChartKeys.map(k => allPayments[k]);
+                rightChartColors = rightChartKeys.map(k => getPaymentColor(k));
+            }
+
+            const emptyLabel = document.getElementById('comparePaymentEmpty');
+            if(rightChartKeys.length > 0 && rightChartData.reduce((a,b)=>a+b,0) > 0) {
+                emptyLabel.classList.add('hidden');
+                const ctxP = document.getElementById('comparePaymentChart').getContext('2d');
+                chartInst.comparePayment = new Chart(ctxP, {
+                    type: 'pie',
+                    data: { labels: rightChartKeys, datasets: [{ data: rightChartData, backgroundColor: rightChartColors, borderWidth: 2, borderColor: '#ffffff' }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: function(ctx) { const total = ctx.chart._metasets[ctx.datasetIndex].total; return ` ${new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(ctx.parsed)} (${Math.round((ctx.parsed/total)*100)}%)`; } } } } }
+                });
+            } else { 
+                emptyLabel.classList.remove('hidden'); 
+            }
+
+            // Payment Table (Always Payment data)
+            const payKeys = Object.keys(allPayments);
+            const allPaymentTypes = new Set(payKeys);
+            const paymentByMonth = {};
+            sortedKeys.forEach(m => {
+                paymentByMonth[m] = {};
+                const { filteredPay } = getFilteredDataForMonth(m);
+                if(filteredPay) { filteredPay.forEach(p => { paymentByMonth[m][p.type] = (paymentByMonth[m][p.type] || 0) + p.net; }); }
+            });
+
+            let headHtml = '<tr class="bg-gray-100 text-gray-600 text-sm border-b"><th class="px-6 py-3 font-semibold">ประเภทการชำระเงิน</th>';
+            sortedKeys.forEach(m => { headHtml += `<th class="px-6 py-3 font-semibold text-right">${m}</th>`; });
+            headHtml += '<th class="px-6 py-3 font-semibold text-right text-orange-600">รวมทั้งหมด</th></tr>';
+            document.getElementById('comparePaymentTableHead').innerHTML = headHtml;
+
+            const payTbody = document.getElementById('comparePaymentTableBody'); payTbody.innerHTML = '';
+            
+            if (payKeys.length === 0) {
+                payTbody.innerHTML = '<tr><td class="px-6 py-4 text-center text-gray-400" colspan="100%">ไม่มีข้อมูลไฟล์การชำระเงินในสาขานี้</td></tr>';
+            } else {
+                const monthTotals = {}; let grandTotal = 0; sortedKeys.forEach(m => monthTotals[m] = 0);
+                Array.from(allPaymentTypes).sort().forEach(type => {
+                    let trHtml = `<td class="px-6 py-4 whitespace-nowrap font-medium flex items-center gap-2"><span class="w-3 h-3 rounded-full shadow-sm" style="background-color: ${getPaymentColor(type)}"></span>${type}</td>`;
+                    let rowTotal = 0;
+                    sortedKeys.forEach(m => { const val = paymentByMonth[m][type] || 0; rowTotal += val; monthTotals[m] += val; trHtml += `<td class="px-6 py-4 whitespace-nowrap text-right">${val > 0 ? val.toLocaleString(undefined, {minimumFractionDigits: 2}) : '-'}</td>`; });
+                    grandTotal += rowTotal; trHtml += `<td class="px-6 py-4 whitespace-nowrap text-right font-bold text-orange-600">${rowTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>`;
+                    const tr = document.createElement('tr'); tr.className = 'hover:bg-orange-50 transition-colors'; tr.innerHTML = trHtml; payTbody.appendChild(tr);
+                });
+                let finalTrHtml = `<td class="px-6 py-4 whitespace-nowrap font-bold text-gray-800 bg-orange-50/80 text-right border-t-2 border-orange-200">รวมทั้งสิ้น</td>`;
+                sortedKeys.forEach(m => { finalTrHtml += `<td class="px-6 py-4 whitespace-nowrap text-right font-bold text-gray-800 bg-orange-50/80 border-t-2 border-orange-200">${monthTotals[m] > 0 ? monthTotals[m].toLocaleString(undefined, {minimumFractionDigits: 2}) : '-'}</td>`; });
+                finalTrHtml += `<td class="px-6 py-4 whitespace-nowrap text-right font-bold text-orange-700 bg-orange-100 border-t-2 border-orange-300 text-base">${grandTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>`;
+                const finalTr = document.createElement('tr'); finalTr.innerHTML = finalTrHtml; payTbody.appendChild(finalTr);
+            }
+        }
+
+        function renderSingleMonthView(tabId) {
+            const { summary, aggregatedDaily, filteredPay } = getFilteredDataForMonth(tabId);
+            
+            document.getElementById('singleTotalSales').textContent = summary.totalNetSales.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('singleTotalBills').textContent = summary.totalBills > 0 ? summary.totalBills.toLocaleString() : "0";
+            document.getElementById('singleTotalDiscount').textContent = summary.totalDiscount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('singleAvgBill').textContent = (summary.totalBills > 0 ? summary.totalNetSales / summary.totalBills : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+            ['singleSales', 'singleWeekend', 'singlePayment'].forEach(c => { if(chartInst[c]) chartInst[c].destroy(); });
+
+            if(aggregatedDaily.length > 0) {
+                const dates = aggregatedDaily.map(d => d.dateStr); const netSales = aggregatedDaily.map(d => d.net);
+                chartInst.singleSales = new Chart(document.getElementById('singleSalesChart').getContext('2d'), {
+                    type: 'bar',
+                    data: { labels: dates, datasets: [
+                            { type: 'line', label: 'เป้าหมาย', data: dates.map(()=>currentDailyTarget), borderColor: '#ef4444', borderDash: [5,5], fill: false, pointRadius: 0, order: 1 },
+                            { type: 'bar', label: 'ยอดขาย', data: netSales, backgroundColor: 'rgba(249, 115, 22, 0.8)', borderRadius: 4, order: 2 }
+                        ] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: function(ctx) { return new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(ctx.parsed.y); } } } } }
+                });
+
+                chartInst.singleWeekend = new Chart(document.getElementById('singleWeekendChart').getContext('2d'), {
+                    type: 'doughnut',
+                    data: { labels: ['วันธรรมดา (จ.-ศ.)', 'วันหยุด (ส.-อา.)'], datasets: [{ data: [summary.weekdaySales, summary.weekendSales], backgroundColor: ['#3b82f6', '#f97316'], borderWidth: 0 }] },
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '60%' }
+                });
+            }
+
+            const emptyPayLabel = document.getElementById('singlePaymentEmpty');
+            if(filteredPay && filteredPay.length > 0) {
+                emptyPayLabel.classList.add('hidden');
+                
+                // Aggregate identical payment types
+                const payAgg = {};
+                filteredPay.forEach(p => { payAgg[p.type] = (payAgg[p.type] || 0) + p.net; });
+                const labels = Object.keys(payAgg); const data = labels.map(k => payAgg[k]);
+                
+                chartInst.singlePayment = new Chart(document.getElementById('singlePaymentChart').getContext('2d'), {
+                    type: 'pie', 
+                    data: { labels: labels, datasets: [{ data: data, backgroundColor: labels.map(k => getPaymentColor(k)), borderWidth: 2, borderColor: '#ffffff' }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+                });
+
+                const payTbody = document.getElementById('singlePaymentTableBody'); payTbody.innerHTML = '';
+                const sortedPayments = labels.map(l => ({type: l, net: payAgg[l]})).sort((a, b) => b.net - a.net);
+                let totalPayment = data.reduce((a,b)=>a+b,0);
+                
+                sortedPayments.forEach(p => {
+                    const percentage = totalPayment > 0 ? ((p.net / totalPayment) * 100).toFixed(1) : 0;
+                    payTbody.innerHTML += `<tr class="hover:bg-orange-50 transition-colors">
+                        <td class="px-6 py-4 whitespace-nowrap font-medium flex items-center gap-2"><span class="w-3 h-3 rounded-full shadow-sm" style="background-color: ${getPaymentColor(p.type)}"></span>${p.type}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-gray-800 font-medium">${p.net.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-gray-500">${percentage}%</td></tr>`;
+                });
+                payTbody.innerHTML += `<tr><td class="px-6 py-4 whitespace-nowrap font-bold text-gray-800 bg-orange-50/80 text-right border-t-2 border-orange-200">รวมทั้งสิ้น</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right font-bold text-orange-700 bg-orange-100 border-t-2 border-orange-300 text-base">${totalPayment.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right font-bold text-gray-800 bg-orange-50/80 border-t-2 border-orange-200">100.0%</td></tr>`;
+            } else { 
+                emptyPayLabel.classList.remove('hidden'); 
+                document.getElementById('singlePaymentTableBody').innerHTML = '<tr><td colspan="3" class="px-6 py-4 text-center text-gray-400">ไม่มีข้อมูลการชำระเงินของเดือนนี้/สาขานี้</td></tr>';
+            }
+
+            const tbody = document.getElementById('singleTableBody'); tbody.innerHTML = '';
+            if(aggregatedDaily.length > 0) {
+                aggregatedDaily.forEach(row => {
+                    const isTargetMet = row.net >= currentDailyTarget;
+                    const statusHtml = isTargetMet ? `<span class="bg-green-100 text-green-800 px-2.5 py-1 rounded-full text-xs font-medium"><i class="fas fa-check-circle"></i> ผ่านเป้า</span>` : `<span class="bg-red-100 text-red-800 px-2.5 py-1 rounded-full text-xs font-medium"><i class="fas fa-times-circle"></i> ไม่ถึงเป้า</span>`;
+                    tbody.innerHTML += `<tr class="hover:bg-orange-50/50 transition-colors">
+                        <td class="px-6 py-3">${row.dateStr}</td><td class="px-6 py-3 text-right">${row.bills.toLocaleString()}</td>
+                        <td class="px-6 py-3 text-right text-gray-500">${row.total.toLocaleString(undefined,{minimumFractionDigits:2})}</td>
+                        <td class="px-6 py-3 text-right text-red-500">${row.discount>0?'-'+row.discount.toLocaleString(undefined,{minimumFractionDigits:2}):'0.00'}</td>
+                        <td class="px-6 py-3 text-right ${isTargetMet?'text-green-600 font-bold':'text-gray-900 font-semibold'}">${row.net.toLocaleString(undefined,{minimumFractionDigits:2})}</td>
+                        <td class="px-6 py-3 text-center">${statusHtml}</td></tr>`;
+                });
+            }
+
+            let dowData = { 0:{name:'อาทิตย์',total:0,count:0,bg:'bg-red-50',border:'border-red-200',color:'text-red-600'}, 1:{name:'จันทร์',total:0,count:0,bg:'bg-yellow-50',border:'border-yellow-200',color:'text-yellow-500'}, 2:{name:'อังคาร',total:0,count:0,bg:'bg-pink-50',border:'border-pink-200',color:'text-pink-500'}, 3:{name:'พุธ',total:0,count:0,bg:'bg-green-50',border:'border-green-200',color:'text-green-600'}, 4:{name:'พฤหัสฯ',total:0,count:0,bg:'bg-orange-50',border:'border-orange-200',color:'text-orange-500'}, 5:{name:'ศุกร์',total:0,count:0,bg:'bg-blue-50',border:'border-blue-200',color:'text-blue-500'}, 6:{name:'เสาร์',total:0,count:0,bg:'bg-purple-50',border:'border-purple-200',color:'text-purple-600'} };
+            aggregatedDaily.forEach(row => { if(row.jsDate) { const d=row.jsDate.getDay(); dowData[d].total+=row.net; dowData[d].count++; } });
+            
+            let highestAvg = 0, bestDay = -1;
+            for(let i=0; i<7; i++) { if(dowData[i].count>0) { const avg=dowData[i].total/dowData[i].count; if(avg>highestAvg) {highestAvg=avg; bestDay=i;} dowData[i].avg=avg; } }
+            
+            const dowContainer = document.getElementById('dowCardsContainer'); dowContainer.innerHTML = '';
+            [1,2,3,4,5,6,0].forEach(i => {
+                const d = dowData[i]; const isBest = (i===bestDay && highestAvg>0);
+                dowContainer.innerHTML += `<div class="border rounded-xl p-3 relative ${d.bg} ${d.border} flex flex-col justify-between h-full">
+                    ${isBest?'<div class="absolute -top-3 -right-2 bg-gradient-to-r from-orange-500 to-red-500 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm animate-bounce">🌟 ขายดีสุด</div>':''}
+                    <div><p class="text-sm font-semibold ${d.color} mb-1">${d.name}</p><p class="text-xs text-gray-500">เฉลี่ยต่อวัน</p>
+                    <p class="text-lg font-bold text-gray-800">${d.avg?d.avg.toLocaleString(undefined,{maximumFractionDigits:0}):'-'}</p></div>
+                    <div class="mt-2 text-[10px] text-gray-400">จาก ${d.count} วัน</div></div>`;
+            });
+        }
+    </script>
+
+    <script type="text/babel">
+        const { useState, useCallback, useEffect } = React;
+
+        const IconWrapper = ({ size = 24, className = '', fill = 'none', children }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+            {children}
+          </svg>
+        );
+        const UploadCloud = (p) => <IconWrapper {...p}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></IconWrapper>;
+        const ImageIcon = (p) => <IconWrapper {...p}><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></IconWrapper>;
+        const X = (p) => <IconWrapper {...p}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></IconWrapper>;
+        const FileSpreadsheet = (p) => <IconWrapper {...p}><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></IconWrapper>;
+        const Trash2 = (p) => <IconWrapper {...p}><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></IconWrapper>;
+        const Loader2 = (p) => <IconWrapper {...p}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></IconWrapper>;
+        const TableProperties = (p) => <IconWrapper {...p}><path d="M15 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/></IconWrapper>;
+        const Trophy = (p) => <IconWrapper {...p}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></IconWrapper>;
+        const Download = (p) => <IconWrapper {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></IconWrapper>;
+        const PieChart = (p) => <IconWrapper {...p}><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></IconWrapper>;
+
+        const loadScript = (url, globalVar) => {
+          return new Promise((resolve, reject) => {
+            if (window[globalVar]) return resolve(window[globalVar]);
+            const script = document.createElement('script');
+            script.src = url;
+            script.onload = () => resolve(window[globalVar]);
+            script.onerror = () => reject(new Error(`Failed to load ${url}`));
+            document.body.appendChild(script);
+          });
+        };
+
+        const getCategoryColor = (index) => {
+          const palettes = [
+            { main: 'bg-gradient-to-b from-pink-400 to-pink-600 text-white border-b-4 border-r border-pink-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-pink-50/50', cellBgTotal: 'bg-gradient-to-b from-pink-200 to-pink-300 border-b-4 border-pink-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-pink-900 font-bold', textN: 'text-pink-900 font-bold', borderInner: 'border-pink-200', chartColor: '#ec4899', excelBase: 'FFEC4899', excelLight: 'FFFCE7F3' },
+            { main: 'bg-gradient-to-b from-purple-400 to-purple-600 text-white border-b-4 border-r border-purple-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-purple-50/50', cellBgTotal: 'bg-gradient-to-b from-purple-200 to-purple-300 border-b-4 border-purple-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-purple-900 font-bold', textN: 'text-purple-900 font-bold', borderInner: 'border-purple-200', chartColor: '#a855f7', excelBase: 'FFA855F7', excelLight: 'FFF3E8FF' },
+            { main: 'bg-gradient-to-b from-blue-400 to-blue-600 text-white border-b-4 border-r border-blue-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-blue-50/50', cellBgTotal: 'bg-gradient-to-b from-blue-200 to-blue-300 border-b-4 border-blue-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-blue-900 font-bold', textN: 'text-blue-900 font-bold', borderInner: 'border-blue-200', chartColor: '#3b82f6', excelBase: 'FF3B82F6', excelLight: 'FFDBEAFE' },
+            { main: 'bg-gradient-to-b from-teal-400 to-teal-600 text-white border-b-4 border-r border-teal-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-teal-50/50', cellBgTotal: 'bg-gradient-to-b from-teal-200 to-teal-300 border-b-4 border-teal-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-teal-900 font-bold', textN: 'text-teal-900 font-bold', borderInner: 'border-teal-200', chartColor: '#14b8a6', excelBase: 'FF14B8A6', excelLight: 'FFCCFBF1' },
+            { main: 'bg-gradient-to-b from-green-400 to-green-600 text-white border-b-4 border-r border-green-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-green-50/50', cellBgTotal: 'bg-gradient-to-b from-green-200 to-green-300 border-b-4 border-green-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-green-900 font-bold', textN: 'text-green-900 font-bold', borderInner: 'border-green-200', chartColor: '#22c55e', excelBase: 'FF22C55E', excelLight: 'FFDCFCE7' },
+            { main: 'bg-gradient-to-b from-orange-400 to-orange-600 text-white border-b-4 border-r border-orange-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-orange-50/50', cellBgTotal: 'bg-gradient-to-b from-orange-200 to-orange-300 border-b-4 border-orange-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-orange-900 font-bold', textN: 'text-orange-900 font-bold', borderInner: 'border-orange-200', chartColor: '#f97316', excelBase: 'FFF97316', excelLight: 'FFFFEDD5' },
+            { main: 'bg-gradient-to-b from-rose-400 to-rose-600 text-white border-b-4 border-r border-rose-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-rose-50/50', cellBgTotal: 'bg-gradient-to-b from-rose-200 to-rose-300 border-b-4 border-rose-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-rose-900 font-bold', textN: 'text-rose-900 font-bold', borderInner: 'border-rose-200', chartColor: '#f43f5e', excelBase: 'FFF43F5E', excelLight: 'FFFFE4E6' },
+            { main: 'bg-gradient-to-b from-indigo-400 to-indigo-600 text-white border-b-4 border-r border-indigo-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-indigo-50/50', cellBgTotal: 'bg-gradient-to-b from-indigo-200 to-indigo-300 border-b-4 border-indigo-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-indigo-900 font-bold', textN: 'text-indigo-900 font-bold', borderInner: 'border-indigo-200', chartColor: '#6366f1', excelBase: 'FF6366F1', excelLight: 'FFE0E7FF' },
+            { main: 'bg-gradient-to-b from-amber-400 to-amber-600 text-white border-b-4 border-r border-amber-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-amber-50/50', cellBgTotal: 'bg-gradient-to-b from-amber-200 to-amber-300 border-b-4 border-amber-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-amber-900 font-bold', textN: 'text-amber-900 font-bold', borderInner: 'border-amber-200', chartColor: '#f59e0b', excelBase: 'FFF59E0B', excelLight: 'FFFEF3C7' },
+            { main: 'bg-gradient-to-b from-cyan-400 to-cyan-600 text-white border-b-4 border-r border-cyan-800 shadow-[inset_0_2px_4px_rgba(255,255,255,0.4)]', cellBg: 'bg-cyan-50/50', cellBgTotal: 'bg-gradient-to-b from-cyan-200 to-cyan-300 border-b-4 border-cyan-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)]', textQ: 'text-cyan-900 font-bold', textN: 'text-cyan-900 font-bold', borderInner: 'border-cyan-200', chartColor: '#06b6d4', excelBase: 'FF06B6D4', excelLight: 'FFCFFAFE' },
+          ];
+          return palettes[index % palettes.length];
+        };
+
+        const getBarStyle = (val, max, type) => {
+          if (!val || !max || max <= 0) return {};
+          const pct = Math.min(100, Math.max(0, (val / max) * 100));
+          const color = type === 'qty' ? 'rgba(249, 115, 22, 0.25)' : 'rgba(234, 179, 8, 0.35)';
+          return {
+            backgroundImage: `linear-gradient(90deg, ${color} ${pct}%, transparent ${pct}%)`,
+            backgroundRepeat: 'no-repeat'
+          };
+        };
+
+        const InteractiveDonut = ({ data, totalNet }) => {
+          const [hoverData, setHoverData] = useState(null);
+          const size = 240;
+          const cx = size / 2;
+          const cy = size / 2;
+          const strokeWidth = 50;
+          const radius = (size - strokeWidth) / 2;
+          const circumference = 2 * Math.PI * radius;
+          let currentOffset = 0;
+
+          return (
+            <div className="relative flex items-center justify-center w-full min-h-[250px]">
+              <svg id="donut-chart-svg" xmlns="http://www.w3.org/2000/svg" width={size} height={size} className="transform -rotate-90 drop-shadow-md">
+                {data.map((item) => {
+                  const dashArray = `${(item.percent / 100) * circumference} ${circumference}`;
+                  const dashOffset = -currentOffset;
+                  currentOffset += (item.percent / 100) * circumference;
+                  return (
+                    <circle
+                      key={item.catName}
+                      cx={cx}
+                      cy={cy}
+                      r={radius}
+                      fill="transparent"
+                      stroke={item.color}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={dashArray}
+                      strokeDashoffset={dashOffset}
+                      className={`transition-all duration-300 cursor-pointer ${hoverData && hoverData.catName !== item.catName ? 'opacity-30' : 'opacity-100 hover:stroke-[55px]'}`}
+                      onMouseEnter={() => setHoverData(item)}
+                      onMouseLeave={() => setHoverData(null)}
+                    />
+                  );
+                })}
+              </svg>
+              <div className="absolute inset-0 m-auto flex flex-col items-center justify-center pointer-events-none w-32 h-32 rounded-full bg-white shadow-[inset_0_2px_8px_rgba(0,0,0,0.1)] z-10 transition-all duration-300">
+                {hoverData ? (
+                  <div className="flex flex-col items-center justify-center zoom-in">
+                     <span className="text-[11px] font-bold text-gray-500 text-center px-2 truncate w-28">{hoverData.catName}</span>
+                     <span className="text-base font-black mt-1 leading-tight" style={{color: hoverData.color}}>{hoverData.net.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
+                     <span className="text-xs font-bold text-gray-400 mt-0.5">{hoverData.percent.toFixed(1)}%</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center fade-in">
+                     <span className="text-xs text-gray-500 font-bold">ยอดสุทธิรวม</span>
+                     <span className="text-base font-black text-green-600 mt-1 leading-tight">{totalNet.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        const CategoryMomentumChart = ({ reportData }) => {
+            useEffect(() => {
+                if (!reportData || reportData.activeMonths.length <= 1 || typeof Highcharts === 'undefined') {
+                    if (window.categoryMomentumInst) {
+                        window.categoryMomentumInst.destroy();
+                        window.categoryMomentumInst = null;
+                    }
+                    return;
+                }
+                
+                const { activeMonths, monthLabels, categories } = reportData;
+                const labels = activeMonths.map(mk => monthLabels[mk]);
+                
+                const topCategories = Object.entries(categories)
+                    .map(([name, catData], idx) => ({ 
+                        name, 
+                        totalNet: catData.total.Total.net,
+                        color: getCategoryColor(idx).chartColor,
+                        catData
+                    }))
+                    .sort((a, b) => b.totalNet - a.totalNet)
+                    .slice(0, 10); 
+
+                const series = topCategories.map(cat => ({
+                    name: cat.name,
+                    color: cat.color,
+                    data: activeMonths.map(mk => cat.catData.total.months[mk]?.Total.net || 0),
+                    borderRadius: 4
+                }));
+
+                if(window.categoryMomentumInst) window.categoryMomentumInst.destroy();
+                window.categoryMomentumInst = Highcharts.chart('categoryMomentumChartContainer', {
+                    chart: { type: 'column', style: { fontFamily: '"Noto Sans Thai", sans-serif' } },
+                    title: { text: null },
+                    xAxis: { categories: labels, crosshair: true },
+                    yAxis: { title: { text: 'ยอดขายสุทธิ (บาท)' } },
+                    plotOptions: { column: { borderWidth: 0 } },
+                    tooltip: { shared: true, valueSuffix: ' บาท', valueDecimals: 2 },
+                    series: series,
+                    credits: { enabled: false }
+                });
+            }, [reportData]);
+
+            if (!reportData || reportData.activeMonths.length <= 1) return null;
+
+            return (
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-6 fade-in">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i className="fas fa-chart-line text-blue-500"></i> แนวโน้มยอดขายรายเดือน (10 อันดับแรก)
+                    </h3>
+                    <div id="categoryMomentumChartContainer" className="w-full h-[400px]"></div>
+                </div>
+            );
+        };
+
+        const App = () => {
+          const [logo, setLogo] = useState(null);
+          const [isDragging, setIsDragging] = useState(false);
+          const [isExporting, setIsExporting] = useState(false); 
+          const [reportData, setReportData] = useState(null);
+          const [viewMode, setViewMode] = useState('weekly'); 
+          const [selectedMonthKey, setSelectedMonthKey] = useState('');
+          const [currentBranchName, setCurrentBranchName] = useState(window.currentSelectedBranch || 'รวมทุกสาขา');
+
+          useEffect(() => {
+            const defaultLogo = new window.Image();
+            defaultLogo.onload = () => setLogo('./Logo.jpg'); 
+            defaultLogo.onerror = () => {
+              const defaultLogoLower = new window.Image();
+              defaultLogoLower.onload = () => setLogo('./logo.jpg');
+              defaultLogoLower.src = './logo.jpg';
+            };
+            defaultLogo.src = './Logo.jpg';
+            
+            const syncCategoryData = (dataArr = window.allCategoryRows) => {
+                if (!dataArr || dataArr.length === 0) {
+                    setReportData(null);
+                    return;
+                }
+                const allParsed = [];
+                dataArr.forEach(rawRows => {
+                    const parsed = process2DArray(rawRows);
+                    if (parsed && parsed.length > 0) allParsed.push(parsed);
+                });
+                if (allParsed.length > 0) {
+                    generatePivotData(allParsed);
+                    const emptySt = document.getElementById('emptyState');
+                    if(emptySt) emptySt.classList.add('hidden');
+                } else {
+                    setReportData(null);
+                }
+            };
+
+            window.triggerCategoryRender = syncCategoryData;
+            if (window.allCategoryRows && window.allCategoryRows.length > 0) syncCategoryData(window.allCategoryRows);
+            
+            const handleUpdate = () => syncCategoryData(window.allCategoryRows);
+            const handleBranchChange = () => {
+                setCurrentBranchName(window.currentSelectedBranch);
+                syncCategoryData(window.allCategoryRows);
+            };
+
+            window.addEventListener('updateCategoryReact', handleUpdate);
+            window.addEventListener('branchChanged', handleBranchChange);
+            
+            return () => {
+                delete window.triggerCategoryRender;
+                window.removeEventListener('updateCategoryReact', handleUpdate);
+                window.removeEventListener('branchChanged', handleBranchChange);
+            }
+          }, []);
+
+          const handleLogoUpload = (e) => {
+            const file = e.target.files[0];
+            if (file && file.type.startsWith('image/')) {
+              const reader = new FileReader();
+              reader.onload = (event) => setLogo(event.target.result);
+              reader.readAsDataURL(file);
+            }
+          };
+
+          const removeLogo = () => setLogo(null);
+          const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
+          const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false); };
+          const handleDrop = (e) => { e.preventDefault(); setIsDragging(false); if (e.dataTransfer.files.length > 0) window.handleGlobalFiles(e.dataTransfer.files); };
+          const handleFileSelect = (e) => { if (e.target.files.length > 0) window.handleGlobalFiles(e.target.files); };
+          const resetData = () => { setReportData(null); window.allCategoryRows = []; };
+
+          const process2DArray = (rows) => {
+            let headerIndex = -1;
+            for (let i = 0; i < Math.min(20, rows.length); i++) {
+              const rowStr = (rows[i] || []).map(c => c !== undefined && c !== null ? c.toString().replace(/[\s\uFEFF\u200B]/g, '') : '').join('').toLowerCase();
+              if ((rowStr.includes('วันที่') || rowStr.includes('date')) && (rowStr.includes('ชื่อสินค้า') || rowStr.includes('รายการ') || rowStr.includes('item'))) {
+                headerIndex = i; break;
+              }
+            }
+            if (headerIndex === -1) return null;
+            const headers = rows[headerIndex].map(h => (h || '').toString().trim());
+            const data = [];
+            for (let i = headerIndex + 1; i < rows.length; i++) {
+              const row = rows[i];
+              if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && cell !== '')) continue;
+              let rowObj = {};
+              headers.forEach((header, index) => { rowObj[header] = row[index] !== undefined ? row[index] : ''; });
+              data.push(rowObj);
+            }
+            return data.length > 0 ? data : null;
+          };
+
+          const generatePivotData = (arrayOfDataArrays) => {
+            const pivot = {};
+            const grandTotal = { Total: { qty: 0, net: 0 }, months: {} };
+            const monthStats = {};
+            let hasDataForBranch = false;
+
+            arrayOfDataArrays.forEach(data => {
+                data.forEach(row => {
+                  let rawDate = row['วันที่'];
+                  const itemName = (row['ชื่อสินค้า'] || '').toString().trim();
+                  let category = (row['หมวดสินค้า'] || '').toString().trim() || 'ไม่มีหมวดหมู่';
+                  let branch = (row['สาขา'] || '').toString().trim() || 'ไม่ระบุสาขา';
+                  
+                  if (window.currentSelectedBranch !== 'รวมทุกสาขา' && branch !== window.currentSelectedBranch) return;
+
+                  const qtyStr = (row['จำนวนการขาย'] || '0').toString().replace(/,/g, '');
+                  const netStr = (row['ราคาสุทธิ'] || '0').toString().replace(/,/g, '');
+                  const qty = parseFloat(qtyStr || 0);
+                  const net = parseFloat(netStr || 0);
+
+                  if (rawDate === undefined || rawDate === '' || !itemName || itemName.includes('เทสระบบ')) return;
+                  
+                  hasDataForBranch = true;
+                  let day, month, year;
+                  if (typeof rawDate === 'number') {
+                      let d = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
+                      day = d.getDate(); month = d.getMonth() + 1; year = d.getFullYear();
+                  } else {
+                      let dateStr = rawDate.toString().trim().split(' ')[0];
+                      const parts = dateStr.split(/[-/]/);
+                      if (parts.length >= 3) {
+                          if (parts[0].length === 4) { year = parseInt(parts[0], 10); month = parseInt(parts[1], 10); day = parseInt(parts[2], 10); } 
+                          else { day = parseInt(parts[0], 10); month = parseInt(parts[1], 10); year = parseInt(parts[2], 10); }
+                      } else if (parts.length === 2) { day = parseInt(parts[0], 10); month = parseInt(parts[1], 10); year = new Date().getFullYear(); } 
+                      else return;
+                  }
+
+                  if (year > 2500) year -= 543; if (year < 100) year += 2000;
+                  if (isNaN(day) || isNaN(month)) return; 
+                  
+                  const monthKey = `${year}-${month.toString().padStart(2, '0')}`;
+                  let week = 'W5';
+                  if (day >= 1 && day <= 7) week = 'W1'; else if (day >= 8 && day <= 14) week = 'W2';
+                  else if (day >= 15 && day <= 21) week = 'W3'; else if (day >= 22 && day <= 28) week = 'W4';
+                  
+                  if (!monthStats[monthKey]) monthStats[monthKey] = { min: day, max: day, year, month };
+                  else { if (day < monthStats[monthKey].min) monthStats[monthKey].min = day; if (day > monthStats[monthKey].max) monthStats[monthKey].max = day; }
+
+                  if (!grandTotal.months[monthKey]) grandTotal.months[monthKey] = { Total: {qty:0, net:0}, weeks: { W1:{qty:0, net:0}, W2:{qty:0, net:0}, W3:{qty:0, net:0}, W4:{qty:0, net:0}, W5:{qty:0, net:0} } };
+                  if (!pivot[category]) pivot[category] = { items: {}, total: { Total: {qty:0, net:0}, months: {} } };
+                  if (!pivot[category].total.months[monthKey]) pivot[category].total.months[monthKey] = { Total: {qty:0, net:0}, weeks: { W1:{qty:0, net:0}, W2:{qty:0, net:0}, W3:{qty:0, net:0}, W4:{qty:0, net:0}, W5:{qty:0, net:0} } };
+                  if (!pivot[category].items[itemName]) pivot[category].items[itemName] = { Total: {qty:0, net:0}, months: {} };
+                  if (!pivot[category].items[itemName].months[monthKey]) pivot[category].items[itemName].months[monthKey] = { Total: {qty:0, net:0}, weeks: { W1:{qty:0, net:0}, W2:{qty:0, net:0}, W3:{qty:0, net:0}, W4:{qty:0, net:0}, W5:{qty:0, net:0} } };
+
+                  pivot[category].items[itemName].months[monthKey].weeks[week].qty += qty; pivot[category].items[itemName].months[monthKey].weeks[week].net += net;
+                  pivot[category].items[itemName].months[monthKey].Total.qty += qty; pivot[category].items[itemName].months[monthKey].Total.net += net;
+                  pivot[category].items[itemName].Total.qty += qty; pivot[category].items[itemName].Total.net += net;
+
+                  pivot[category].total.months[monthKey].weeks[week].qty += qty; pivot[category].total.months[monthKey].weeks[week].net += net;
+                  pivot[category].total.months[monthKey].Total.qty += qty; pivot[category].total.months[monthKey].Total.net += net;
+                  pivot[category].total.Total.qty += qty; pivot[category].total.Total.net += net;
+
+                  grandTotal.months[monthKey].weeks[week].qty += qty; grandTotal.months[monthKey].weeks[week].net += net;
+                  grandTotal.months[monthKey].Total.qty += qty; grandTotal.months[monthKey].Total.net += net;
+                  grandTotal.Total.qty += qty; grandTotal.Total.net += net;
+                });
+            });
+
+            if (!hasDataForBranch) {
+                setReportData(null);
+                return;
+            }
+
+            let activeMonths = Object.keys(monthStats).sort();
+            if (activeMonths.length > 12) activeMonths = activeMonths.slice(activeMonths.length - 12);
+            
+            const monthLabels = {};
+            activeMonths.forEach(mk => {
+                const st = monthStats[mk];
+                const lastDay = new Date(st.year, st.month, 0).getDate();
+                const thMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+                const thMonth = thMonths[st.month - 1];
+                if (st.min === 1 && st.max === lastDay) monthLabels[mk] = `${thMonth} ${st.year}`;
+                else {
+                    if (st.min === st.max) monthLabels[mk] = `${st.min} ${thMonth} ${st.year}`;
+                    else monthLabels[mk] = `${st.min}-${st.max} ${thMonth} ${st.year}`;
+                }
+            });
+
+            const sortedPivot = {};
+            Object.keys(pivot).sort().forEach(catKey => {
+              const catItems = pivot[catKey].items;
+              const maxMetrics = { Total: { qty: 0, net: 0 }, months: {} };
+              activeMonths.forEach(mk => maxMetrics.months[mk] = { Total: { qty: 0, net: 0 } });
+
+              Object.values(catItems).forEach(item => {
+                  if (item.Total.qty > maxMetrics.Total.qty) maxMetrics.Total.qty = item.Total.qty;
+                  if (item.Total.net > maxMetrics.Total.net) maxMetrics.Total.net = item.Total.net;
+                  activeMonths.forEach(mk => {
+                      if (item.months[mk]) {
+                          if (item.months[mk].Total.qty > maxMetrics.months[mk].Total.qty) maxMetrics.months[mk].Total.qty = item.months[mk].Total.qty;
+                          if (item.months[mk].Total.net > maxMetrics.months[mk].Total.net) maxMetrics.months[mk].Total.net = item.months[mk].Total.net;
+                      }
+                  });
+              });
+
+              sortedPivot[catKey] = {
+                total: pivot[catKey].total,
+                maxMetrics: maxMetrics,
+                items: Object.keys(catItems).sort((a, b) => catItems[b].Total.qty - catItems[a].Total.qty).reduce((obj, itemKey) => { obj[itemKey] = catItems[itemKey]; return obj; }, {})
+              };
+            });
+
+            setReportData({ categories: sortedPivot, grandTotal, activeMonths, monthLabels, monthStats });
+            if (activeMonths.length > 0) setSelectedMonthKey(activeMonths[activeMonths.length - 1]);
+          };
+
+          const getWeekLabels = (monthKey, stats) => {
+            const st = stats[monthKey];
+            if (!st) return [{ id: 'W1', label: '1-7' }];
+            const maxDay = st.max;
+            const thMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            const mSuffix = ` ${thMonths[st.month - 1]}`;
+            const activeWeeks = [];
+            if (maxDay >= 1) activeWeeks.push({ id: 'W1', label: `1-${Math.min(7, maxDay)}${mSuffix}` });
+            if (maxDay > 7) activeWeeks.push({ id: 'W2', label: `8-${Math.min(14, maxDay)}${mSuffix}` });
+            if (maxDay > 14) activeWeeks.push({ id: 'W3', label: `15-${Math.min(21, maxDay)}${mSuffix}` });
+            if (maxDay > 21) activeWeeks.push({ id: 'W4', label: `22-${Math.min(28, maxDay)}${mSuffix}` });
+            if (maxDay > 28) activeWeeks.push({ id: 'W5', label: `29-${maxDay}${mSuffix}` });
+            if (activeWeeks.length === 0) activeWeeks.push({ id: 'W1', label: `1-7${mSuffix}` });
+            return activeWeeks;
+          };
+
+          const formatNum = (num, isCurrency = false) => {
+            if (num === 0 || !num) return '-';
+            return num.toLocaleString('th-TH', { minimumFractionDigits: isCurrency ? 2 : 0, maximumFractionDigits: isCurrency ? 2 : 0 });
+          };
+
+          const generateSummaryAndChart = () => {
+            if (!reportData) return null;
+            const totalNetSales = reportData.grandTotal.Total.net;
+            const { activeMonths, monthLabels } = reportData;
+            
+            const summaryList = Object.entries(reportData.categories).map(([catName, catData], idx) => {
+                const net = catData.total.Total.net; const qty = catData.total.Total.qty;
+                const percent = totalNetSales > 0 ? (net / totalNetSales) * 100 : 0;
+                return { catName, net, qty, percent, color: getCategoryColor(idx).chartColor };
+            }).sort((a, b) => b.net - a.net);
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 mt-4 page-break-inside-avoid">
+                <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+                  <div className="bg-gradient-to-r from-gray-800 to-gray-700 p-4 border-b">
+                    <h3 className="font-bold text-white flex items-center gap-2">
+                      <PieChart size={18} className="text-yellow-400" /> สรุปยอดรวมตามหมวดสินค้า {currentBranchName !== 'รวมทุกสาขา' && <span className="text-orange-300 text-sm">({currentBranchName})</span>}
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto hide-scrollbar flex-1">
+                    <table className="w-full text-sm text-left whitespace-nowrap">
+                      <thead className="bg-gray-50 text-gray-600 font-semibold border-b">
+                        <tr>
+                          <th className="p-3 sticky left-0 bg-gray-50 z-10 shadow-[1px_0_0_rgba(0,0,0,0.05)]">หมวดสินค้า</th>
+                          {activeMonths.map(mk => (<th key={mk} className="p-3 text-right text-orange-700">{monthLabels[mk]}</th>))}
+                          <th className="p-3 text-right bg-blue-50/50">จำนวนขายรวม</th>
+                          <th className="p-3 text-right bg-green-50/50">ยอดขายสุทธิรวม</th>
+                          <th className="p-3 text-right">% สัดส่วน</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {summaryList.map((item) => (
+                          <tr key={item.catName} className="hover:bg-gray-50/50">
+                            <td className="p-3 font-medium flex items-center gap-2 sticky left-0 bg-white z-10 shadow-[1px_0_0_rgba(0,0,0,0.05)]">
+                              <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: item.color }}></div>
+                              {item.catName}
+                            </td>
+                            {activeMonths.map(mk => {
+                                const netVal = reportData.categories[item.catName].total.months[mk]?.Total.net || 0;
+                                return <td key={mk} className="p-3 text-right text-gray-600 font-medium">{formatNum(netVal, true)}</td>
+                            })}
+                            <td className="p-3 text-right text-gray-700 bg-blue-50/10">{formatNum(item.qty)}</td>
+                            <td className="p-3 text-right font-bold text-green-700 bg-green-50/10">{formatNum(item.net, true)}</td>
+                            <td className="p-3 text-right text-gray-500">{item.percent.toFixed(1)}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-50 border-t-2 border-gray-200 font-bold">
+                        <tr>
+                          <td className="p-3 sticky left-0 bg-gray-50 z-10 shadow-[1px_0_0_rgba(0,0,0,0.05)]">ผลรวมทั้งหมด</td>
+                          {activeMonths.map(mk => (<td key={mk} className="p-3 text-right text-orange-800">{formatNum(reportData.grandTotal.months[mk]?.Total.net || 0, true)}</td>))}
+                          <td className="p-3 text-right text-blue-700 bg-blue-50/50">{formatNum(reportData.grandTotal.Total.qty)}</td>
+                          <td className="p-3 text-right text-green-700 bg-green-50/50">{formatNum(reportData.grandTotal.Total.net, true)}</td>
+                          <td className="p-3 text-right">100%</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-gray-200 p-6 flex flex-col items-center justify-center relative">
+                  <h3 className="font-bold text-gray-700 mb-2 absolute top-4 left-6">สัดส่วนยอดขายตามหมวด</h3>
+                  <div className="mt-4 w-full flex justify-center"><InteractiveDonut data={summaryList} totalNet={totalNetSales} /></div>
+                  <div className="mt-6 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs">
+                    {summaryList.map(item => (
+                      <div key={`leg-${item.catName}`} className="flex items-center gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: item.color }}></div><span className="text-gray-600">{item.catName}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          };
+
+          const getChartBase64 = () => {
+            return new Promise((resolve) => {
+              const svg = document.getElementById('donut-chart-svg');
+              if (!svg) return resolve(null);
+              try {
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const canvas = document.createElement('canvas');
+                canvas.width = 400; canvas.height = 400; const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 400, 400);
+                const img = new Image();
+                img.onload = () => {
+                  ctx.drawImage(img, 50, 50, 300, 300); 
+                  ctx.fillStyle = '#16a34a'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                  ctx.fillText(formatNum(reportData.grandTotal.Total.net, true), 200, 200);
+                  resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = () => resolve(null);
+                img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+              } catch (err) { resolve(null); }
+            });
+          };
+
+          const exportToExcel = async () => {
+            if (!reportData) return;
+            setIsExporting(true);
+
+            try {
+              const ExcelJS = await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js', 'ExcelJS');
+              const wb = new ExcelJS.Workbook();
+              const totalNetSales = reportData.grandTotal.Total.net;
+              const { activeMonths, monthLabels } = reportData;
+
+              const wsSum = wb.addWorksheet('Summary', { views: [{ showGridLines: false }] });
+              const chartBase64 = await getChartBase64();
+
+              const sumCols = [{ header: '', key: 'colorBox', width: 4 }, { header: 'หมวดสินค้า', key: 'cat', width: 35 }];
+              activeMonths.forEach((mk, i) => sumCols.push({ header: monthLabels[mk], key: `m_${i}`, width: 15 }));
+              sumCols.push({ header: 'จำนวนขายรวม', key: 'qty', width: 20 }, { header: 'ยอดขายสุทธิ', key: 'net', width: 20 }, { header: '% สัดส่วน', key: 'pct', width: 15 });
+              wsSum.columns = sumCols;
+
+              const sumHeader = wsSum.getRow(2);
+              const headerVals = ['', 'สรุปยอดรวมตามหมวดสินค้า (เรียงตามยอดขาย)'];
+              activeMonths.forEach(mk => headerVals.push(monthLabels[mk]));
+              headerVals.push('จำนวนขายรวม', 'ยอดขายสุทธิ', '% สัดส่วน');
+              sumHeader.values = headerVals;
+              
+              sumHeader.eachCell((c, colNum) => {
+                if(colNum > 1) {
+                  c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF374151' } }; 
+                  c.font = { color: { argb: 'FFFFFFFF' }, bold: true };
+                  c.alignment = { horizontal: colNum === 2 ? 'left' : 'right', vertical: 'middle' };
+                }
+              });
+              sumHeader.height = 25;
+
+              const summaryList = Object.entries(reportData.categories).map(([catName, catData], idx) => {
+                return { catName, catData, colorData: getCategoryColor(idx) };
+              }).sort((a, b) => b.catData.total.Total.net - a.catData.total.Total.net);
+
+              summaryList.forEach((item) => {
+                const net = item.catData.total.Total.net;
+                const pct = totalNetSales > 0 ? (net / totalNetSales) * 100 : 0;
+                const rowObj = { colorBox: '', cat: item.catName, qty: item.catData.total.Total.qty, net: net, pct: pct.toFixed(2) + '%' };
+                activeMonths.forEach((mk, i) => rowObj[`m_${i}`] = item.catData.total.months[mk]?.Total.net || 0);
+                
+                const row = wsSum.addRow(rowObj);
+                row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.colorData.excelBase } };
+                row.getCell(2).font = { bold: true };
+                row.getCell(activeMonths.length + 4).font = { bold: true, color: { argb: 'FF15803D' } }; 
+                row.getCell(activeMonths.length + 5).font = { color: { argb: 'FF6B7280' } }; 
+              });
+
+              const gtRowObj = { colorBox: '', cat: 'ผลรวมทั้งหมด', qty: reportData.grandTotal.Total.qty, net: totalNetSales, pct: '100%' };
+              activeMonths.forEach((mk, i) => gtRowObj[`m_${i}`] = reportData.grandTotal.months[mk]?.Total.net || 0);
+              const gtSumRow = wsSum.addRow(gtRowObj);
+              
+              gtSumRow.eachCell((c, colNum) => {
+                if(colNum > 1) {
+                  c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9FAFB' } };
+                  c.border = { top: { style: 'thin', color: { argb: 'FFD1D5DB' } }, bottom: { style: 'thick', color: { argb: 'FFD1D5DB' } } };
+                  c.font = { bold: true };
+                }
+              });
+              gtSumRow.getCell(activeMonths.length + 4).font = { bold: true, color: { argb: 'FF15803D' } };
+
+              if (chartBase64) {
+                const imageId = wb.addImage({ base64: chartBase64, extension: 'png' });
+                wsSum.addImage(imageId, { tl: { col: activeMonths.length + 5, row: 1 }, ext: { width: 300, height: 300 } });
+              }
+
+              const isMonthly = viewMode === 'monthly';
+              const cols = isMonthly ? activeMonths.map(mk => ({ id: mk, label: monthLabels[mk] })) : getWeekLabels(selectedMonthKey, reportData.monthStats);
+              const colSpanGroup = cols.length + 1;
+              const wsDet = wb.addWorksheet('Details', { views: [{ showGridLines: false }] }); 
+              
+              const row1Data = ['ป้ายชื่อแถว (หมวด/ชื่อสินค้า)', 'ผลรวมของ จำนวนการขาย', ...Array(colSpanGroup-1).fill(''), 'ผลรวมของ ราคาสุทธิ', ...Array(colSpanGroup-1).fill('')];
+              const row1 = wsDet.addRow(row1Data);
+              wsDet.mergeCells(1, 1, 2, 1); wsDet.mergeCells(1, 2, 1, 2 + colSpanGroup - 1); wsDet.mergeCells(1, 2 + colSpanGroup, 1, 2 + colSpanGroup * 2 - 1); 
+              row1.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } }; row1.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF97316' } }; row1.getCell(2 + colSpanGroup).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAB308' } }; 
+              row1.eachCell(c => { c.font = { bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+
+              const header2Vals = [''];
+              cols.forEach(col => header2Vals.push(col.label)); header2Vals.push(isMonthly ? 'ผลรวมทั้งหมด' : 'รวมทั้งเดือน');
+              cols.forEach(col => header2Vals.push(col.label)); header2Vals.push(isMonthly ? 'ผลรวมทั้งหมด' : 'รวมทั้งเดือน');
+              const row2 = wsDet.addRow(header2Vals);
+              row2.eachCell((cell, colNum) => {
+                 if (colNum > 1) {
+                    const isQty = colNum < 2 + colSpanGroup;
+                    const isTotal = colNum === 1 + colSpanGroup || colNum === 1 + colSpanGroup * 2;
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isQty ? (isTotal ? 'FFEA580C' : 'FFFFEDD5') : (isTotal ? 'FFEAB308' : 'FFFEF08A') } };
+                    cell.font = { bold: true, color: { argb: isTotal && isQty ? 'FFFFFFFF' : 'FF000000'} }; cell.alignment = { horizontal: 'center' };
+                 }
+              });
+
+              Object.entries(reportData.categories).forEach(([catName, catData], catIdx) => {
+                const theme = getCategoryColor(catIdx);
+                const catRow = wsDet.addRow([catName, ...Array(colSpanGroup*2).fill('')]);
+                catRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: theme.excelBase } }; catRow.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+
+                Object.entries(catData.items)
+                  .sort((a, b) => {
+                    const aQty = isMonthly ? a[1].Total.qty : (a[1].months[selectedMonthKey]?.Total.qty || 0);
+                    const bQty = isMonthly ? b[1].Total.qty : (b[1].months[selectedMonthKey]?.Total.qty || 0);
+                    return bQty - aQty;
+                  })
+                  .forEach(([itemName, itemData], idx) => {
+                  let prefix = '    ';
+                  if (idx === 0) prefix = '    (1) '; else if (idx === 1) prefix = '    (2) '; else if (idx === 2) prefix = '    (3) ';
+                  const itemRowData = [prefix + itemName];
+                  cols.forEach(col => { itemRowData.push((isMonthly ? itemData.months[col.id]?.Total.qty : itemData.months[selectedMonthKey]?.weeks[col.id]?.qty) || '-'); });
+                  itemRowData.push(isMonthly ? itemData.Total.qty : (itemData.months[selectedMonthKey]?.Total.qty || 0) || '-');
+                  cols.forEach(col => { itemRowData.push((isMonthly ? itemData.months[col.id]?.Total.net : itemData.months[selectedMonthKey]?.weeks[col.id]?.net) || '-'); });
+                  itemRowData.push(isMonthly ? itemData.Total.net : (itemData.months[selectedMonthKey]?.Total.net || 0) || '-');
+                  const itemRow = wsDet.addRow(itemRowData);
+                  itemRow.getCell(1).font = { bold: true, color: { argb: 'FF1F2937' } }; itemRow.getCell(colSpanGroup + 1).font = { bold: true }; itemRow.getCell(colSpanGroup * 2 + 1).font = { bold: true }; 
+                });
+
+                const subRowData = [`รวม ${catName}`];
+                cols.forEach(col => { subRowData.push((isMonthly ? catData.total.months[col.id]?.Total.qty : catData.total.months[selectedMonthKey]?.weeks[col.id]?.qty) || '-'); });
+                subRowData.push(isMonthly ? catData.total.Total.qty : (catData.total.months[selectedMonthKey]?.Total.qty || 0) || '-');
+                cols.forEach(col => { subRowData.push((isMonthly ? catData.total.months[col.id]?.Total.net : catData.total.months[selectedMonthKey]?.weeks[col.id]?.net) || '-'); });
+                subRowData.push(isMonthly ? catData.total.Total.net : (catData.total.months[selectedMonthKey]?.Total.net || 0) || '-');
+                const subRow = wsDet.addRow(subRowData);
+                subRow.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: theme.excelLight } }; c.font = { bold: true }; });
+                wsDet.addRow([]); 
+              });
+
+              const gtRowData = ['ผลรวมทั้งหมด (Grand Total)'];
+              cols.forEach(col => { gtRowData.push((isMonthly ? reportData.grandTotal.months[col.id]?.Total.qty : reportData.grandTotal.months[selectedMonthKey]?.weeks[col.id]?.qty) || '-'); });
+              gtRowData.push(isMonthly ? reportData.grandTotal.Total.qty : (reportData.grandTotal.months[selectedMonthKey]?.Total.qty || 0) || '-');
+              cols.forEach(col => { gtRowData.push((isMonthly ? reportData.grandTotal.months[col.id]?.Total.net : reportData.grandTotal.months[selectedMonthKey]?.weeks[col.id]?.net) || '-'); });
+              gtRowData.push(isMonthly ? reportData.grandTotal.Total.net : (reportData.grandTotal.months[selectedMonthKey]?.Total.net || 0) || '-');
+              
+              const gtRow = wsDet.addRow(gtRowData);
+              gtRow.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } }; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; });
+              wsDet.getColumn(1).width = 40; for(let i=2; i<=1+(colSpanGroup*2); i++) wsDet.getColumn(i).width = 12;
+
+              const buffer = await wb.xlsx.writeBuffer();
+              const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+              const url = window.URL.createObjectURL(blob);
+              const a = document.createElement('a'); a.href = url;
+              a.download = `Category_Report_${isMonthly ? 'Monthly' : 'Weekly'}_${currentBranchName}.xlsx`;
+              a.click(); window.URL.revokeObjectURL(url);
+            } catch (err) { alert('เกิดข้อผิดพลาดในการสร้างไฟล์ Excel'); } finally { setIsExporting(false); }
+          };
+
+          if (!reportData) {
+              return (
+                <div id="printable-report" className="min-h-screen text-gray-800 pb-12">
+                   <main className="p-4 md:p-6 max-w-[1600px] mx-auto">
+                        <div className="max-w-3xl mx-auto mt-10">
+                          <div 
+                            onDragOver={handleDragOver}
+                            onDragLeave={handleDragLeave}
+                            onDrop={handleDrop}
+                            className={`border-2 border-dashed rounded-xl p-8 md:p-12 flex flex-col items-center justify-center transition-all bg-white
+                              ${isDragging ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-300 hover:border-blue-400 hover:bg-gray-50'}`}
+                          >
+                            <div className="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-6"><FileSpreadsheet size={40} /></div>
+                            <h2 className="text-2xl font-semibold mb-2">ข้อมูลไม่เพียงพอ หรือ ไม่มีข้อมูลสาขานี้</h2>
+                            <p className="text-gray-500 text-center mb-2 max-w-md leading-relaxed">กรุณาอัปโหลดไฟล์ตาราง Category / ยอดขาย หรือเลือกสาขาอื่น</p>
+                            <div className="flex flex-col sm:flex-row gap-4 mt-6">
+                              <label className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium cursor-pointer transition-colors shadow-sm flex items-center justify-center gap-2">
+                                <UploadCloud size={20} /> อัปโหลดไฟล์ <input type="file" className="hidden" multiple accept=".csv, .xlsx, .xls" onChange={handleFileSelect} />
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                   </main>
+                </div>
+              );
+          }
+
+          const isMonthly = viewMode === 'monthly';
+          const displayCols = isMonthly ? reportData.activeMonths.map(mk => ({ id: mk, label: reportData.monthLabels[mk] })) : getWeekLabels(selectedMonthKey, reportData.monthStats);
+          const colSpanGroup = displayCols.length + 1;
+
+          return (
+            <>
+              {isExporting && (
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex flex-col items-center justify-center">
+                  <div className="bg-white p-8 rounded-xl shadow-2xl flex flex-col items-center">
+                    <Loader2 size={40} className="text-blue-600 animate-spin mb-4" />
+                    <p className="text-lg font-bold text-gray-800">กำลังสร้างไฟล์เพื่อดาวน์โหลด...</p>
+                    <p className="text-sm text-gray-500 mt-1">กรุณารอสักครู่ ระบบกำลังจัดรูปแบบให้สวยงาม</p>
+                  </div>
+                </div>
+              )}
+
+              <div id="printable-report" className="min-h-screen text-gray-800 pb-12">
+                <header className={`bg-white shadow-sm border-b border-gray-200 px-6 py-4 flex flex-wrap gap-4 justify-between items-center ${isExporting ? 'static' : 'sticky top-0 z-40'}`}>
+                  <div className="flex items-center gap-4">
+                    <div className="relative group cursor-pointer w-16 h-16 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center bg-white overflow-hidden hover:border-blue-400 transition-colors shrink-0 shadow-sm">
+                      {logo ? (
+                        <><img src={logo} alt="Logo" className="w-full h-full object-cover" />{!isExporting && (<div onClick={removeLogo} className="absolute inset-0 bg-black/50 hidden group-hover:flex items-center justify-center text-white"><X size={20} /></div>)}</>
+                      ) : (!isExporting && ( <label className="cursor-pointer flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-blue-500"><ImageIcon size={20} /><span className="text-[10px] mt-1 text-center leading-tight">เพิ่ม<br/>Logo</span><input type="file" className="hidden" accept="image/*" onChange={handleLogoUpload} /></label> ))}
+                    </div>
+                    
+                    <div className="ml-2">
+                      <div className="inline-flex items-center gap-3 bg-gradient-to-b from-gray-800 to-black border-b-4 border-gray-900 text-yellow-400 px-4 md:px-5 py-2.5 rounded-xl shadow-[0_4px_6px_rgba(0,0,0,0.3),inset_0_1px_1px_rgba(255,255,255,0.2)]">
+                        <TableProperties size={26} className="text-yellow-400 drop-shadow-md hidden md:block" />
+                        <h1 className="text-lg md:text-2xl font-extrabold tracking-wide drop-shadow-md">รายงานยอดขายตามหมวด</h1>
+                      </div>
+                      <p className="text-sm text-gray-500 mt-2 font-medium">ระบบประมวลผลวิเคราะห์การขาย แบ่งรายเดือนและรายสัปดาห์ 
+                        {currentBranchName !== 'รวมทุกสาขา' && <span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded-md border border-orange-200 ml-2"><i className="fas fa-store"></i> {currentBranchName}</span>}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!isExporting && (
+                    <div className="flex items-center gap-2">
+                      <button onClick={exportToExcel} className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold shadow-sm transition-colors border border-green-800"><Download size={18} /> Export Excel</button>
+                      <button onClick={resetData} className="flex items-center gap-2 bg-gray-100 hover:bg-red-100 text-gray-600 hover:text-red-600 px-4 py-2.5 rounded-lg text-sm font-bold transition-colors border border-gray-300 hover:border-red-300 ml-2"><Trash2 size={18} /> ล้างข้อมูล</button>
+                    </div>
+                  )}
+                </header>
+
+                <main className="p-4 md:p-6 max-w-[1600px] mx-auto">
+                    <div className="fade-in">
+                      {generateSummaryAndChart()}
+                      <CategoryMomentumChart reportData={reportData} />
+
+                      <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mt-4">
+                        <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-gray-50 p-4 border-b border-gray-200">
+                          <div>
+                            <h3 className="font-semibold text-gray-800 flex items-center gap-2"><TableProperties size={18} className="text-blue-600"/>รายละเอียดข้อมูลสินค้า</h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex bg-gray-200 p-1 rounded-lg">
+                                  <button onClick={() => setViewMode('monthly')} className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${viewMode === 'monthly' ? 'bg-white shadow text-blue-600' : 'text-gray-600 hover:text-gray-800'}`}>สรุปรายเดือน (รวมทุกเดือน)</button>
+                                  <button onClick={() => setViewMode('weekly')} className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${viewMode === 'weekly' ? 'bg-white shadow text-orange-600' : 'text-gray-600 hover:text-gray-800'}`}>ดูรายสัปดาห์ (แยกเดือน)</button>
+                              </div>
+                              {viewMode === 'weekly' && reportData.activeMonths.length > 0 && (
+                                  <select value={selectedMonthKey} onChange={(e) => setSelectedMonthKey(e.target.value)} className="border border-gray-300 bg-white rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer">
+                                      {reportData.activeMonths.map(mk => (<option key={mk} value={mk}>{reportData.monthLabels[mk]}</option>))}
+                                  </select>
+                              )}
+                          </div>
+                        </div>
+
+                        <div id="table-scroll-container" className="overflow-x-auto max-h-[85vh] relative w-full hide-scrollbar">
+                          <table className="w-full text-sm text-right whitespace-nowrap border-collapse">
+                            <thead className="sticky top-0 z-20 shadow-sm print:static">
+                              <tr>
+                                <th rowSpan="2" className="p-3 text-left font-bold text-gray-800 border-r border-b-4 border-gray-400 bg-gradient-to-b from-gray-100 to-gray-300 shadow-[inset_0_2px_4px_rgba(255,255,255,0.8)] sticky left-0 z-30 min-w-[200px] md:min-w-[250px] align-bottom print:static">
+                                  ป้ายชื่อแถว (หมวด/ชื่อสินค้า)
+                                </th>
+                                <th colSpan={colSpanGroup} className="p-2 text-center font-extrabold text-white border-r border-b-4 border-orange-600 bg-gradient-to-b from-orange-400 to-orange-500 shadow-[inset_0_2px_4px_rgba(255,255,255,0.6)] drop-shadow-sm text-base tracking-wide">
+                                  ผลรวมของ จำนวนการขาย
+                                </th>
+                                <th colSpan={colSpanGroup} className="p-2 text-center font-extrabold text-yellow-900 border-b-4 border-yellow-500 bg-gradient-to-b from-yellow-300 to-yellow-400 shadow-[inset_0_2px_4px_rgba(255,255,255,0.8)] drop-shadow-sm text-base tracking-wide">
+                                  ผลรวมของ ราคาสุทธิ
+                                </th>
+                              </tr>
+                              <tr>
+                                {displayCols.map((col, idx) => ( <th key={`q-w-${idx}`} className="p-2 text-center text-xs font-bold text-orange-900 border-r border-b-[3px] border-orange-300 bg-gradient-to-b from-orange-50 to-orange-100 min-w-[60px] shadow-[inset_0_1px_2px_rgba(255,255,255,0.8)]">{col.label}</th> ))}
+                                <th className="p-2 text-center text-xs font-bold text-white border-r border-b-[3px] border-orange-700 bg-gradient-to-b from-orange-500 to-orange-600 min-w-[80px] shadow-[inset_0_1px_2px_rgba(255,255,255,0.4)] drop-shadow-sm">{isMonthly ? 'ผลรวมทั้งหมด' : 'รวมทั้งเดือน'}</th>
+                                {displayCols.map((col, idx) => ( <th key={`n-w-${idx}`} className="p-2 text-center text-xs font-bold text-yellow-900 border-r border-b-[3px] border-yellow-300 bg-gradient-to-b from-yellow-50 to-yellow-100 min-w-[70px] shadow-[inset_0_1px_2px_rgba(255,255,255,0.8)]">{col.label}</th> ))}
+                                <th className="p-2 text-center text-xs font-bold text-yellow-900 border-b-[3px] border-yellow-600 bg-gradient-to-b from-yellow-400 to-yellow-500 min-w-[90px] shadow-[inset_0_1px_2px_rgba(255,255,255,0.4)] drop-shadow-sm">{isMonthly ? 'ผลรวมทั้งหมด' : 'รวมทั้งเดือน'}</th>
+                              </tr>
+                            </thead>
+
+                            {Object.entries(reportData.categories).map(([catName, catData], catIdx) => {
+                              const theme = getCategoryColor(catIdx);
+                              const catMaxQty = isMonthly ? catData.maxMetrics.Total.qty : (catData.maxMetrics.months[selectedMonthKey]?.Total.qty || 0);
+                              const catMaxNet = isMonthly ? catData.maxMetrics.Total.net : (catData.maxMetrics.months[selectedMonthKey]?.Total.net || 0);
+
+                              return (
+                              <tbody key={catName} className="break-inside-avoid">
+                                <tr className="font-bold bg-white">
+                                  <td className={`p-2 pl-3 text-left border-r sticky left-0 z-10 print:static ${theme.main}`}><span className="drop-shadow-md tracking-wide">{catName}</span></td>
+                                  {displayCols.map((_, i) => (<td key={`empty-q-${i}`} className="p-2 border-r border-gray-100"></td>))}
+                                  <td className="p-2 border-r border-blue-100"></td>
+                                  {displayCols.map((_, i) => (<td key={`empty-n-${i}`} className="p-2 border-r border-gray-100"></td>))}
+                                  <td className="p-2 border-r border-green-100"></td>
+                                </tr>
+
+                                {Object.entries(catData.items)
+                                  .sort((a, b) => {
+                                    const aQty = isMonthly ? a[1].Total.qty : (a[1].months[selectedMonthKey]?.Total.qty || 0);
+                                    const bQty = isMonthly ? b[1].Total.qty : (b[1].months[selectedMonthKey]?.Total.qty || 0);
+                                    return bQty - aQty;
+                                  })
+                                  .map(([itemName, itemData], itemIndex) => {
+                                    const rowTotalQty = isMonthly ? itemData.Total.qty : (itemData.months[selectedMonthKey]?.Total.qty || 0);
+                                    const rowTotalNet = isMonthly ? itemData.Total.net : (itemData.months[selectedMonthKey]?.Total.net || 0);
+
+                                    return (
+                                   <tr key={itemName} className="hover:bg-blue-50/40 border-b border-gray-100 bg-white group transition-colors">
+                                     <td className="p-2 pl-4 text-left border-r border-gray-200 font-bold sticky left-0 z-10 print:static bg-white group-hover:bg-blue-50/40 transition-colors">
+                                       <div className="flex items-center gap-3">
+                                         <div className="w-14 shrink-0 flex justify-center">
+                                           {itemIndex === 0 && ( <div className="flex items-center justify-center gap-1.5 bg-gradient-to-b from-yellow-200 to-yellow-400 border border-yellow-500 rounded px-2 py-0.5 shadow-sm"><Trophy size={14} className="text-yellow-700" fill="currentColor" /><span className="text-xs font-black text-yellow-900">1</span></div> )}
+                                           {itemIndex === 1 && ( <div className="flex items-center justify-center gap-1.5 bg-gradient-to-b from-gray-200 to-gray-300 border border-gray-400 rounded px-2 py-0.5 shadow-sm"><Trophy size={14} className="text-gray-600" fill="currentColor" /><span className="text-xs font-black text-gray-800">2</span></div> )}
+                                           {itemIndex === 2 && ( <div className="flex items-center justify-center gap-1.5 bg-gradient-to-b from-orange-300 to-orange-400 border border-orange-500 rounded px-2 py-0.5 shadow-sm"><Trophy size={14} className="text-orange-800" fill="currentColor" /><span className="text-xs font-black text-orange-900">3</span></div> )}
+                                         </div>
+                                         <span className={itemIndex === 0 ? "text-yellow-700 font-extrabold md:text-base" : itemIndex === 1 ? "text-gray-700 font-extrabold" : itemIndex === 2 ? "text-orange-800 font-extrabold" : "text-gray-800"}>{itemName}</span>
+                                       </div>
+                                     </td>
+                                     
+                                     {displayCols.map(col => {
+                                        const val = isMonthly ? (itemData.months[col.id]?.Total.qty || 0) : (itemData.months[selectedMonthKey]?.weeks[col.id]?.qty || 0);
+                                        return <td key={`it-q-${col.id}`} className="p-2 border-r border-gray-100 text-gray-700">{formatNum(val)}</td>
+                                     })}
+                                     <td className="p-2 border-r border-blue-100 bg-blue-50/30 font-bold text-gray-900" style={getBarStyle(rowTotalQty, catMaxQty, 'qty')}>{formatNum(rowTotalQty)}</td>
+                                     
+                                     {displayCols.map(col => {
+                                         const val = isMonthly ? (itemData.months[col.id]?.Total.net || 0) : (itemData.months[selectedMonthKey]?.weeks[col.id]?.net || 0);
+                                         return <td key={`it-n-${col.id}`} className="p-2 border-r border-gray-100 text-gray-700">{formatNum(val, true)}</td>
+                                     })}
+                                     <td className="p-2 border-r border-green-100 bg-green-50/30 font-bold text-gray-900" style={getBarStyle(rowTotalNet, catMaxNet, 'net')}>{formatNum(rowTotalNet, true)}</td>
+                                   </tr>
+                                )})}
+
+                                <tr className="font-bold border-b-2 border-gray-300">
+                                  <td className={`p-2 pr-4 text-right border-r sticky left-0 z-10 print:static ${theme.cellBgTotal} text-gray-900`}><span className="drop-shadow-sm">รวม {catName}</span></td>
+                                  {displayCols.map(col => {
+                                      const val = isMonthly ? (catData.total.months[col.id]?.Total.qty || 0) : (catData.total.months[selectedMonthKey]?.weeks[col.id]?.qty || 0);
+                                      return <td key={`cat-q-${col.id}`} className={`p-2 border-r ${theme.borderInner} ${theme.cellBg} ${theme.textQ}`}>{formatNum(val)}</td>
+                                  })}
+                                  <td className={`p-2 border-r ${theme.borderInner} ${theme.cellBgTotal} ${theme.textQ}`}>{formatNum(isMonthly ? catData.total.Total.qty : (catData.total.months[selectedMonthKey]?.Total.qty || 0))}</td>
+                                  {displayCols.map(col => {
+                                      const val = isMonthly ? (catData.total.months[col.id]?.Total.net || 0) : (catData.total.months[selectedMonthKey]?.weeks[col.id]?.net || 0);
+                                      return <td key={`cat-n-${col.id}`} className={`p-2 border-r ${theme.borderInner} ${theme.cellBg} ${theme.textN}`}>{formatNum(val, true)}</td>
+                                  })}
+                                  <td className={`p-2 border-r ${theme.borderInner} ${theme.cellBgTotal} ${theme.textN}`}>{formatNum(isMonthly ? catData.total.Total.net : (catData.total.months[selectedMonthKey]?.Total.net || 0), true)}</td>
+                                </tr>
+                                <tr className="h-4 md:h-6 bg-gray-100/60 border-b border-gray-300 shadow-inner"><td colSpan={colSpanGroup * 2 + 1} className="border-none"></td></tr>
+                              </tbody>
+                              );
+                            })}
+                            
+                            <tfoot className="sticky bottom-0 z-20 print:static">
+                              <tr className="bg-gray-800 text-white font-bold shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+                                <td className="p-3 pl-3 text-left border-r border-gray-700 sticky left-0 z-30 print:static bg-gray-800">ผลรวมทั้งหมด (Grand Total)</td>
+                                {displayCols.map(col => {
+                                    const val = isMonthly ? (reportData.grandTotal.months[col.id]?.Total.qty || 0) : (reportData.grandTotal.months[selectedMonthKey]?.weeks[col.id]?.qty || 0);
+                                    return <td key={`gt-q-${col.id}`} className="p-3 border-r border-gray-700 text-blue-200">{formatNum(val)}</td>
+                                })}
+                                <td className="p-3 border-r border-gray-700 text-blue-300 bg-gray-700">{formatNum(isMonthly ? reportData.grandTotal.Total.qty : (reportData.grandTotal.months[selectedMonthKey]?.Total.qty || 0))}</td>
+                                {displayCols.map(col => {
+                                    const val = isMonthly ? (reportData.grandTotal.months[col.id]?.Total.net || 0) : (reportData.grandTotal.months[selectedMonthKey]?.weeks[col.id]?.net || 0);
+                                    return <td key={`gt-n-${col.id}`} className="p-3 border-r border-gray-700 text-green-200">{formatNum(val, true)}</td>
+                                })}
+                                <td className="p-3 text-green-300 bg-gray-700">{formatNum(isMonthly ? reportData.grandTotal.Total.net : (reportData.grandTotal.months[selectedMonthKey]?.Total.net || 0), true)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                </main>
+              </div>
+            </>
+          );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+
+    <script>
+        function processVoidData(rows) {
+            let headerRowIndex = -1;
+            for (let i = 0; i < Math.min(20, rows.length); i++) {
+                const rowStr = (rows[i] || []).map(c => c !== undefined && c !== null ? c.toString().replace(/[\s\uFEFF\u200B]/g, '') : '').join('').toLowerCase();
+                if (rowStr.includes('ชื่อสินค้า') && (rowStr.includes('สถานะ') || rowStr.includes('status'))) {
+                    headerRowIndex = i;
+                    break;
+                }
+            }
+
+            if (headerRowIndex === -1) return;
+            
+            const headers = rows[headerRowIndex];
+            const findCol = (keywords) => headers.findIndex(h => {
+                if (!h) return false;
+                const cleanH = h.toString().replace(/[\s\uFEFF\u200B]/g, '').toLowerCase();
+                return keywords.some(k => cleanH.includes(k));
+            });
+
+            const colProduct = findCol(['ชื่อสินค้า', 'product']);
+            const colStatus = findCol(['สถานะ', 'status']);
+            const colDate = findCol(['วันที่', 'date']);
+            const colPerson = findCol(['รับออเดอร์', 'พนักงาน', 'staff', 'by']);
+            const colCancelTime = findCol(['ยกเลิก', 'canceltime', 'voidtime']);
+            const colRemark = findCol(['หมายเหตุ', 'remark']);
+            const colPrice = findCol(['ราคา', 'ยอด', 'price', 'amount', 'total']);
+            const colBranch = findCol(['สาขา', 'branch']);
+
+            if (colProduct === -1 || colStatus === -1) return;
+            
+            if(!window.masterVoidDataRaw) window.masterVoidDataRaw = [];
+
+            for (let i = headerRowIndex + 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row || row.length === 0 || row[colProduct] === undefined || row[colProduct] === null || row[colProduct] === '') continue;
+
+                const product = row[colProduct].toString().trim();
+                const status = (row[colStatus] || '').toString().trim().toLowerCase();
+                
+                let dateOnly = '-';
+                if (colDate !== -1 && row[colDate] !== undefined) {
+                    let rawDate = row[colDate];
+                    if (typeof rawDate === 'number') {
+                        let d = new Date(Math.round((rawDate - 25569) * 86400 * 1000));
+                        if (!isNaN(d.getTime())) dateOnly = d.toISOString().split('T')[0];
+                    } else {
+                        let strRaw = rawDate.toString().trim().split(' ')[0]; 
+                        if(strRaw.includes('-') || strRaw.includes('/')) dateOnly = strRaw;
+                    }
+                }
+
+                let person = (colPerson !== -1 && row[colPerson] !== undefined) ? row[colPerson].toString().trim() : '-';
+                let cancelTime = '-';
+                if (colCancelTime !== -1 && row[colCancelTime] !== undefined) {
+                    let rawCancelTime = row[colCancelTime];
+                    if (typeof rawCancelTime === 'number' && rawCancelTime >= 0 && rawCancelTime < 1) {
+                        const totalSeconds = Math.round(rawCancelTime * 86400);
+                        const h = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+                        const m = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+                        const s = (totalSeconds % 60).toString().padStart(2, '0');
+                        cancelTime = `${h}:${m}:${s}`;
+                    } else {
+                        let strTime = rawCancelTime.toString().trim();
+                        cancelTime = strTime !== '-' ? strTime.split(' ').pop() : '-';
+                    }
+                }
+                
+                let remark = (colRemark !== -1 && row[colRemark] !== undefined) ? row[colRemark].toString().trim() : '';
+                let price = 0;
+                if (colPrice !== -1 && row[colPrice] !== undefined) {
+                    let priceStr = row[colPrice].toString().replace(/,/g, '');
+                    price = parseFloat(priceStr) || 0;
+                }
+                
+                let branchName = (colBranch !== -1 && row[colBranch] !== undefined) ? row[colBranch].toString().trim() : 'ไม่ระบุสาขา';
+                if (branchName) window.allAvailableBranches.add(branchName);
+
+                let isCancel = status.includes('cancel') || status.includes('ยกเลิก');
+                let isVoid = status.includes('void') || status.includes('วอยด์');
+
+                if (isCancel || isVoid) {
+                    window.masterVoidDataRaw.push({
+                        date: dateOnly, person, cancelTime, product, remark, price, isCancel, isVoid, branch: branchName
+                    });
+                }
+            }
+            
+            updateBranchDropdown();
+            window.reRenderVoid();
+        }
+        
+        window.reRenderVoid = function() {
+            if(!window.masterVoidDataRaw || window.masterVoidDataRaw.length === 0) {
+                document.getElementById('voidUploadContainer').classList.add('hidden');
+                document.getElementById('voidDashboardContainer').classList.remove('hidden');
+                document.getElementById('voidDashboardContainer').classList.add('grid');
+                document.getElementById('btnExportVoid').classList.add('hidden');
+                document.getElementById('voidPivotTableBody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-green-600 font-bold text-lg bg-green-50/50"><i class="fas fa-check-circle text-2xl mb-2 block"></i> ยอดเยี่ยม! ไม่พบรายการถูกยกเลิกบิล หรือ Void ในข้อมูลที่อัปโหลด</td></tr>';
+                document.getElementById('voidCancelChart').innerHTML = '<div class="flex items-center justify-center h-full text-green-600 font-semibold"><i class="fas fa-check-circle text-2xl mr-2"></i> ไม่มีข้อมูลการยกเลิกบิล</div>';
+                return;
+            }
+
+            window.globalVoidPivotData = {};
+            window.globalChartDataRaw = {};
+            window.globalVoidTotals = { cancel: 0, void: 0, value: 0 };
+            
+            let hasFilteredData = false;
+
+            window.masterVoidDataRaw.forEach(item => {
+                if(window.currentSelectedBranch !== 'รวมทุกสาขา' && item.branch !== window.currentSelectedBranch) return;
+                
+                hasFilteredData = true;
+                let pivotKey = `${item.branch}|||${item.date}|||${item.person}|||${item.cancelTime}|||${item.product}|||${item.remark}`;
+                if (!window.globalVoidPivotData[pivotKey]) {
+                    window.globalVoidPivotData[pivotKey] = { 
+                        branch: item.branch, date: item.date, person: item.person, cancelTime: item.cancelTime,
+                        product: item.product, remark: item.remark, cancel: 0, void: 0, value: 0
+                    };
+                }
+                
+                if (item.isCancel) { window.globalVoidPivotData[pivotKey].cancel += 1; window.globalVoidTotals.cancel += 1; }
+                if (item.isVoid) { window.globalVoidPivotData[pivotKey].void += 1; window.globalVoidTotals.void += 1; }
+                window.globalVoidPivotData[pivotKey].value += item.price;
+                window.globalVoidTotals.value += item.price;
+
+                if (!window.globalChartDataRaw[item.date]) window.globalChartDataRaw[item.date] = { cancel: 0, void: 0, cancelValue: 0, voidValue: 0 };
+                if (item.isCancel) { window.globalChartDataRaw[item.date].cancel += 1; window.globalChartDataRaw[item.date].cancelValue += item.price; }
+                if (item.isVoid) { window.globalChartDataRaw[item.date].void += 1; window.globalChartDataRaw[item.date].voidValue += item.price; }
+            });
+
+            document.getElementById('voidUploadContainer').classList.add('hidden');
+            document.getElementById('voidDashboardContainer').classList.remove('hidden');
+            document.getElementById('voidDashboardContainer').classList.add('grid');
+            
+            if(!hasFilteredData) {
+                document.getElementById('btnExportVoid').classList.add('hidden');
+                document.getElementById('voidPivotTableBody').innerHTML = `<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500 font-bold text-lg bg-gray-50"><i class="fas fa-info-circle text-2xl mb-2 block"></i> ไม่มีรายการยกเลิกของสาขา: ${window.currentSelectedBranch}</td></tr>`;
+                document.getElementById('voidCancelChart').innerHTML = '<div class="flex items-center justify-center h-full text-gray-400 font-semibold">ไม่มีข้อมูลการยกเลิกของสาขานี้</div>';
+                document.getElementById('voidTotalCancelCount').textContent = "0";
+                document.getElementById('voidTotalVoidCount').textContent = "0";
+                document.getElementById('voidFootCancelTotal').textContent = "0";
+                document.getElementById('voidFootVoidTotal').textContent = "0";
+                document.getElementById('voidFootValueTotal').textContent = "0.00";
+                return;
+            }
+
+            document.getElementById('btnExportVoid').classList.remove('hidden');
+            renderVoidPivotTable(window.globalVoidPivotData, window.globalVoidTotals.cancel, window.globalVoidTotals.void, window.globalVoidTotals.value);
+            setTimeout(() => renderVoidChart(window.globalChartDataRaw, window.globalVoidTotals.cancel, window.globalVoidTotals.void), 100);
+        };
+        
+        function renderVoidPivotTable(pivotData, sumCancel, sumVoid, sumValue) {
+            const tbody = document.getElementById('voidPivotTableBody');
+            let rowsHtml = '';
+            const recordsArray = Object.keys(pivotData).map(key => pivotData[key]);
+
+            recordsArray.sort((a, b) => {
+                if (a.date !== b.date) return a.date.localeCompare(b.date);
+                if (a.branch !== b.branch) return a.branch.localeCompare(b.branch, 'th');
+                if (a.person !== b.person) return a.person.localeCompare(b.person, 'th');
+                if (a.cancelTime !== b.cancelTime) return a.cancelTime.localeCompare(b.cancelTime);
+                return a.product.localeCompare(b.product, 'th');
+            });
+
+            let dateRowSpans = {};
+            recordsArray.forEach(item => { dateRowSpans[item.date] = (dateRowSpans[item.date] || 0) + 1; });
+
+            let currentDate = null;
+            recordsArray.forEach(item => {
+                let isFirstOfDay = (item.date !== currentDate);
+                let trClass = "hover:bg-gray-50 transition-colors duration-150 border-b border-gray-200";
+                if (isFirstOfDay) { trClass = "hover:bg-gray-50 transition-colors duration-150 border-b border-gray-200 border-t-[3px] border-t-themeOrange"; currentDate = item.date; }
+                
+                rowsHtml += `<tr class="${trClass}">`;
+                rowsHtml += `<td class="px-6 py-4 text-xs font-bold text-gray-600 whitespace-nowrap border-r border-gray-200">${item.branch}</td>`;
+                if (isFirstOfDay) { rowsHtml += `<td rowspan="${dateRowSpans[item.date]}" class="px-6 py-4 font-semibold text-themeOrange whitespace-nowrap bg-gray-50 border-r border-gray-200">${item.date}</td>`; }
+                
+                rowsHtml += `<td class="px-6 py-4 text-gray-700 whitespace-nowrap border-l border-gray-200">${item.person}</td>
+                             <td class="px-6 py-4 text-gray-600 font-mono text-xs whitespace-nowrap">${item.cancelTime}</td>
+                             <td class="px-6 py-4 text-themeBlack font-medium">${item.product}</td>
+                             <td class="px-6 py-4 text-gray-500 text-xs italic max-w-xs truncate" title="${item.remark}">${item.remark || '-'}</td>
+                             <td class="px-6 py-4 text-center border-l border-gray-200">${item.cancel > 0 ? `<span class="bg-red-100 text-red-600 px-2 py-1 rounded-full text-xs font-bold">${item.cancel}</span>` : '<span class="text-gray-300">-</span>'}</td>
+                             <td class="px-6 py-4 text-center border-l border-gray-200">${item.void > 0 ? `<span class="bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full text-xs font-bold">${item.void}</span>` : '<span class="text-gray-300">-</span>'}</td>
+                             <td class="px-6 py-4 text-right border-l border-gray-200 font-semibold text-red-500">${item.value > 0 ? item.value.toLocaleString(undefined, {minimumFractionDigits: 2}) : '-'}</td>
+                         </tr>`;
+            });
+
+            tbody.innerHTML = rowsHtml;
+            document.getElementById('voidTotalCancelCount').textContent = sumCancel.toLocaleString();
+            document.getElementById('voidTotalVoidCount').textContent = sumVoid.toLocaleString();
+            document.getElementById('voidFootCancelTotal').textContent = sumCancel.toLocaleString();
+            document.getElementById('voidFootVoidTotal').textContent = sumVoid.toLocaleString();
+            document.getElementById('voidFootValueTotal').textContent = sumValue.toLocaleString(undefined, {minimumFractionDigits: 2});
+        }
+
+        function renderVoidChart(chartDataRaw, sumCancel, sumVoid) {
+            if (typeof Highcharts === 'undefined') return;
+            const labels = Object.keys(chartDataRaw).sort(); 
+            const cancelSeriesData = labels.map(date => ({ y: chartDataRaw[date].cancel, value: chartDataRaw[date].cancelValue }));
+            const voidSeriesData = labels.map(date => ({ y: chartDataRaw[date].void, value: chartDataRaw[date].voidValue }));
+
+            if (window.voidChartInst) window.voidChartInst.destroy();
+            window.voidChartInst = Highcharts.chart('voidCancelChart', {
+                chart: { type: 'column', backgroundColor: 'transparent', style: { fontFamily: '"Noto Sans Thai", sans-serif' } },
+                title: { text: null }, xAxis: { categories: labels, labels: { style: { color: '#4B5563' } } },
+                yAxis: { title: { text: 'จำนวน (รายการ)', style: { color: '#4B5563' } }, labels: { style: { color: '#4B5563' } }, gridLineColor: '#E5E7EB' },
+                plotOptions: { column: { borderRadius: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', shadow: { color: 'rgba(0, 0, 0, 0.25)', offsetX: 3, offsetY: 3, width: 4 } } },
+                series: [
+                    { name: 'Cancel', data: cancelSeriesData, color: { linearGradient: { x1: 0, y1: 0, x2: 1, y2: 0 }, stops: [ [0, '#c2410c'], [0.2, '#fb923c'], [0.5, '#f97316'], [0.8, '#ea580c'], [1, '#9a3412'] ] } },
+                    { name: 'Void', data: voidSeriesData, color: { linearGradient: { x1: 0, y1: 0, x2: 1, y2: 0 }, stops: [ [0, '#4a002d'], [0.2, '#a50065'], [0.5, '#8B0055'], [0.8, '#6b0042'], [1, '#2c001b'] ] } }
+                ],
+                tooltip: {
+                    useHTML: true, backgroundColor: '#121212', style: { color: '#FFFFFF' },
+                    formatter: function() {
+                        let valFormatted = new Intl.NumberFormat('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(this.point.value);
+                        let titleColor = this.series.name === 'Cancel' ? '#FF8C00' : '#8B0055'; 
+                        return `<div style="padding: 4px;"><b style="color: ${titleColor}; font-size: 14px;">${this.series.name}</b><br/><span style="color: #ccc">วันที่:</span> ${this.x}<br/><span style="color: #ccc">จำนวน:</span> ${this.y} รายการ<br/><span style="color: #ccc">มูลค่า:</span> <span style="color: #FF5252">${valFormatted}</span> บาท</div>`;
+                    }
+                },
+                legend: { itemStyle: { color: '#4B5563', fontWeight: 'normal' } }, credits: { enabled: false }
+            });
+        }
+
+        async function exportVoidToExcel() {
+            const overlay = document.getElementById('exportOverlayVoid');
+            overlay.classList.remove('hidden'); overlay.classList.add('flex');
+            try {
+                const ExcelJS = await new Promise((resolve, reject) => {
+                    if (window.ExcelJS) return resolve(window.ExcelJS);
+                    const script = document.createElement('script'); script.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js';
+                    script.onload = () => resolve(window.ExcelJS); script.onerror = reject; document.head.appendChild(script);
+                });
+
+                const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Cancel and Void Report', { views: [{ showGridLines: false }] });
+                ws.columns = [
+                    { header: 'สาขา', key: 'branch', width: 20 }, { header: 'วันที่เปิดบิล', key: 'date', width: 15 },
+                    { header: 'ยกเลิกโดย', key: 'person', width: 25 }, { header: 'เวลาที่ยกเลิก', key: 'time', width: 15 },
+                    { header: 'ชื่อสินค้า', key: 'product', width: 35 }, { header: 'หมายเหตุ', key: 'remark', width: 30 },
+                    { header: 'Cancel', key: 'cancel', width: 10 }, { header: 'Void', key: 'void', width: 10 }, { header: 'มูลค่า (บาท)', key: 'value', width: 15 }
+                ];
+
+                const headerRow = ws.getRow(1);
+                headerRow.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF121212' } }; cell.font = { color: { argb: 'FFFF8C00' }, bold: true }; cell.alignment = { vertical: 'middle', horizontal: 'center' }; });
+
+                const recordsArray = Object.keys(window.globalVoidPivotData).map(key => window.globalVoidPivotData[key]);
+                recordsArray.sort((a, b) => {
+                    if (a.date !== b.date) return a.date.localeCompare(b.date);
+                    if (a.branch !== b.branch) return a.branch.localeCompare(b.branch, 'th');
+                    if (a.person !== b.person) return a.person.localeCompare(b.person, 'th');
+                    if (a.cancelTime !== b.cancelTime) return a.cancelTime.localeCompare(b.cancelTime);
+                    return a.product.localeCompare(b.product, 'th');
+                });
+
+                recordsArray.forEach(item => {
+                    const row = ws.addRow({ branch: item.branch, date: item.date, person: item.person, time: item.cancelTime, product: item.product, remark: item.remark, cancel: item.cancel || '', void: item.void || '', value: item.value || 0 });
+                    row.getCell('value').numFmt = '#,##0.00';
+                    if (item.cancel > 0) row.getCell('cancel').font = { color: { argb: 'FFDC2626' }, bold: true };
+                    if (item.void > 0) row.getCell('void').font = { color: { argb: 'FFD97706' }, bold: true };
+                });
+
+                const sumRow = ws.addRow({ branch: 'Grand Total', date: '', person: '', time: '', product: '', remark: '', cancel: window.globalVoidTotals.cancel, void: window.globalVoidTotals.void, value: window.globalVoidTotals.value });
+                sumRow.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } }; c.font = { bold: true }; });
+                sumRow.getCell('value').numFmt = '#,##0.00'; sumRow.getCell('value').font = { color: { argb: 'FFDC2626' }, bold: true };
+                ws.mergeCells(`A${sumRow.number}:F${sumRow.number}`); sumRow.getCell(1).alignment = { horizontal: 'right' };
+
+                const buffer = await wb.xlsx.writeBuffer(); const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const url = window.URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url;
+                a.download = `Cancelled_Void_Report_${window.currentSelectedBranch}.xlsx`; a.click(); window.URL.revokeObjectURL(url);
+            } catch (error) { alert("เกิดข้อผิดพลาดในการสร้างไฟล์ Excel"); } finally { overlay.classList.add('hidden'); overlay.classList.remove('flex'); }
+        }
+
+        window.resetVoidApp = function() {
+            document.getElementById('voidUploadContainer').classList.remove('hidden');
+            document.getElementById('voidDashboardContainer').classList.remove('grid'); document.getElementById('voidDashboardContainer').classList.add('hidden');
+            document.getElementById('btnExportVoid').classList.add('hidden');
+            window.masterVoidDataRaw = []; window.globalVoidPivotData = {}; window.globalChartDataRaw = {}; window.globalVoidTotals = { cancel: 0, void: 0, value: 0 };
+            if (window.voidChartInst) { window.voidChartInst.destroy(); window.voidChartInst = null; }
+            if(document.getElementById('voidFileInput')) document.getElementById('voidFileInput').value = ''; 
+        };
+        
+        window.processVoidData = processVoidData;
+    </script>
+</body>
+</html>
